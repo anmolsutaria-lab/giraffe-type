@@ -31,7 +31,8 @@ export type BurstOptions = {
   spread?: number;
 };
 
-const MAX_PARTICLES = 600;
+const MAX_PARTICLES = 1000;
+const DEFAULT_SPREAD = Math.PI / 2;
 
 export class ParticleLayer {
   private canvas: HTMLCanvasElement;
@@ -60,7 +61,7 @@ export class ParticleLayer {
   burst(x: number, y: number, o: BurstOptions): void {
     if (this.disabled || !this.ctx) return;
     const speed = o.speed ?? 400;
-    const spread = o.spread ?? (Math.PI / 2);
+    const spread = o.spread ?? DEFAULT_SPREAD;
     const baseLife = o.life ?? 0.8;
     const baseSize = o.size ?? 4;
     for (let i = 0; i < o.count; i++) {

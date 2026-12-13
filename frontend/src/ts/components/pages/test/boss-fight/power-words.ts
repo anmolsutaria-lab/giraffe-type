@@ -86,14 +86,16 @@ export class PowerWords {
     }
     this.lastIndex = active;
 
-    // keep roughly one power word on screen ahead of the player
-    if (active >= this.nextSpawnAt && !this.hasUpcoming(active)) {
+    // up to two power words on screen ahead of the player
+    if (active >= this.nextSpawnAt && this.upcoming(active) < 2) {
+      // never stack two power words next to each other
+      const after = Math.max(-1, ...this.marked.keys()) + 3;
       const index = this.findSpawnIndex(
-        active + 5 + Math.floor(Math.random() * 5),
+        Math.max(after, active + 5 + Math.floor(Math.random() * 5)),
       );
       if (index !== undefined) {
         this.marked.set(index, pickKind(lowHp));
-        this.nextSpawnAt = index + 3 + Math.floor(Math.random() * 6);
+        this.nextSpawnAt = active + 2 + Math.floor(Math.random() * 3);
       }
     }
 
@@ -101,9 +103,10 @@ export class PowerWords {
     return earned;
   }
 
-  private hasUpcoming(active: number): boolean {
-    for (const i of this.marked.keys()) if (i >= active) return true;
-    return false;
+  private upcoming(active: number): number {
+    let count = 0;
+    for (const i of this.marked.keys()) if (i >= active) count++;
+    return count;
   }
 
   private findSpawnIndex(from: number): number | undefined {

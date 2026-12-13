@@ -265,6 +265,24 @@ const BPM = [112, 124, 136, 150];
 const ROOTS = [55, 43.65, 65.41, 49];
 const ARP = [0, 3, 7, 10, 12, 10, 7, 3];
 
+export type Beat = { intensity: number; downbeat: boolean };
+const beatListeners = new Set<(beat: Beat) => void>();
+const beatTimeouts = new Set<ReturnType<typeof setTimeout>>();
+
+/** fires on every kick, timed to when it is actually heard */
+export function onBeat(fn: (beat: Beat) => void): () => void {
+  beatListeners.add(fn);
+  return () => beatListeners.delete(fn);
+}
+
+function emitBeat(delaySeconds: number, beat: Beat): void {
+  const t = setTimeout(() => {
+    beatTimeouts.delete(t);
+    for (const fn of beatListeners) fn(beat);
+  }, delaySeconds * 1000);
+  beatTimeouts.add(t);
+}
+
 let musicTimer: ReturnType<typeof setInterval> | undefined;
 let nextNoteTime = 0;
 let step = 0;
@@ -274,16 +292,16 @@ export function setMusicIntensity(level: number): void {
   intensity = Math.max(0, Math.min(3, level));
 }
 
-function playStep(at: number): void {
-  const a = audio();
-  if (!a) return;
-  const delay = Math.max(0, at - a.ctx.currentTime);
+function playStep(at: number, clockNow: number): void {
+  // tone() and noise() are no-ops when muted, the beat events still fire
+  const delay = Math.max(0, at - clockNow);
   const beat = step % 4 === 0;
   const bar = Math.floor(step / 16) % ROOTS.length;
   const root = ROOTS[bar] as number;
 
   // kick: a heartbeat at 0, four on the floor from 1 up
   if (beat && (intensity > 0 || step % 8 === 0)) {
+    emitBeat(delay, { intensity, downbeat: step % 16 === 0 });
     tone(150, {
       dur: 0.14,
       type: "sine",
@@ -342,13 +360,20 @@ function playStep(at: number): void {
   }
 }
 
+let clockIsAudio = false;
+
 function scheduleMusic(): void {
   const a = audio();
-  if (!a) return;
+  // muted: keep time with the page clock so visuals still pulse to the beat
+  const clockNow = a ? a.ctx.currentTime : performance.now() / 1000;
+  if (clockIsAudio !== (a !== undefined)) {
+    clockIsAudio = a !== undefined;
+    nextNoteTime = 0;
+  }
   const sixteenth = 60 / (BPM[intensity] as number) / 4;
-  if (nextNoteTime < a.ctx.currentTime) nextNoteTime = a.ctx.currentTime + 0.05;
-  while (nextNoteTime < a.ctx.currentTime + 0.12) {
-    playStep(nextNoteTime);
+  if (nextNoteTime < clockNow) nextNoteTime = clockNow + 0.05;
+  while (nextNoteTime < clockNow + 0.12) {
+    playStep(nextNoteTime, clockNow);
     nextNoteTime += sixteenth;
     step = (step + 1) % 64;
   }
@@ -364,4 +389,6 @@ export function startMusic(): void {
 export function stopMusic(): void {
   clearInterval(musicTimer);
   musicTimer = undefined;
+  beatTimeouts.forEach((t) => clearTimeout(t));
+  beatTimeouts.clear();
 }

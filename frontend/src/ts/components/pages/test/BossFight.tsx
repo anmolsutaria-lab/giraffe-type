@@ -35,6 +35,7 @@ import { ParticleLayer } from "./boss-fight/particles";
 import { PowerWords } from "./boss-fight/power-words";
 import {
   muted,
+  onBeat,
   setMusicIntensity,
   setMuted,
   sfx,
@@ -76,7 +77,10 @@ const BODY_FLAGS = [
   "data-gt-dizzy",
   "data-gt-disco",
   "data-gt-earthquake",
+  "data-gt-glitch",
 ];
+
+const PULSE_COLORS = ["#7fb069", "#e0c44f", "#e07a4f", "#e083a6", "#7ec4e0"];
 
 const HYPE = [
   "SHEESH",
@@ -156,6 +160,7 @@ function BossFightHud(): JSXElement {
   let bgCanvasRef: HTMLCanvasElement | undefined;
   let flashRef: HTMLDivElement | undefined;
   let background: BackgroundFx | undefined;
+  let unsubscribeBeat: (() => void) | undefined;
   let particles: ParticleLayer | undefined;
 
   const [now, setNow] = createSignal(performance.now());
@@ -247,6 +252,7 @@ function BossFightHud(): JSXElement {
     tauntTimeout = setTimeout(() => setTaunt(null), 2200);
   };
 
+  // all shakes composite "add": per-key micro shakes never cut off a big one
   const shakeScreen = (strength: number, ms = 300): void => {
     const s = strength;
     animate(
@@ -259,9 +265,58 @@ function BossFightHud(): JSXElement {
         { transform: `translate(${s * 0.3}px, 0)` },
         { transform: "translate(0, 0)" },
       ],
-      { duration: ms, easing: "ease-out" },
+      { duration: ms, easing: "ease-out", composite: "add" },
     );
   };
+
+  /** tiny shake on every key, grows with the combo */
+  const microShake = (combo: number): void => {
+    const s = Math.min(4, 1 + combo / 40);
+    const dx = (Math.random() - 0.5) * 2 * s;
+    const dy = (Math.random() - 0.5) * 2 * s;
+    animate(
+      typingTest() ?? undefined,
+      [
+        { transform: "translate(0, 0)" },
+        { transform: `translate(${dx}px, ${dy}px)` },
+        { transform: "translate(0, 0)" },
+      ],
+      { duration: 90, composite: "add" },
+    );
+  };
+
+  let glitchTimeout: ReturnType<typeof setTimeout> | undefined;
+  /** red/blue split on the words and HUD */
+  const glitch = (ms: number): void => {
+    if (reducedMotion()) return;
+    document.body.setAttribute("data-gt-glitch", "");
+    clearTimeout(glitchTimeout);
+    glitchTimeout = setTimeout(
+      () => document.body.removeAttribute("data-gt-glitch"),
+      ms,
+    );
+  };
+
+  const hudGlitch = (): void => {
+    const x = (Math.random() - 0.5) * 16;
+    const skew = (Math.random() - 0.5) * 8;
+    animate(
+      hudRef,
+      [
+        { transform: "translate(0, 0) skewX(0deg)" },
+        { transform: `translate(${x}px, 0) skewX(${skew}deg)` },
+        { transform: `translate(${-x / 2}px, 0) skewX(${-skew / 2}deg)` },
+        { transform: "translate(0, 0) skewX(0deg)" },
+      ],
+      { duration: 140, composite: "add" },
+    );
+    glitch(120);
+  };
+
+  const colorPulse = (color: string, alpha: number): void => {
+    background?.pulse(color, alpha);
+  };
+  let pulseIndex = 0;
 
   const punch = (scale: number, ms = 220): void => {
     animate(
@@ -271,7 +326,7 @@ function BossFightHud(): JSXElement {
         { transform: `scale(${scale})` },
         { transform: "scale(1)" },
       ],
-      { duration: ms, easing: "ease-out" },
+      { duration: ms, easing: "ease-out", composite: "add" },
     );
   };
 
@@ -410,7 +465,10 @@ function BossFightHud(): JSXElement {
       bossFight.phase2()
         ? cssVar("--error-color", "#c9594b")
         : cssVar("--main-color", "#7fb069"),
+      live,
     );
+    // phase 2 bosses glitch the HUD every so often
+    if (live && bossFight.phase2() && Math.random() < 0.035) hudGlitch();
     const mutator = bossFight.mutator()?.id;
     for (const [flag, id] of [
       ["data-gt-disco", "disco"],
@@ -464,9 +522,13 @@ function BossFightHud(): JSXElement {
     switch (e.type) {
       case "hit": {
         sfx.hit(bossFight.combo());
+        microShake(bossFight.combo());
         if (bossFight.combo() % 3 === 0) flashBoss();
         float(`${e.damage}`, e.shielded ? "sub" : "text");
-        sparksAt(boss.x, boss.y, 3, [bossFight.boss().color, text], 350);
+        sparksAt(boss.x, boss.y, 8, [bossFight.boss().color, text, main], 450);
+        if (bossFight.combo() > 0 && bossFight.combo() % 25 === 0) {
+          hype(pick(HYPE) ?? "W", main, 2.4);
+        }
         const caret = mainCaretPosition();
         const combo = bossFight.combo();
         if (caret && combo >= 15) {
@@ -476,7 +538,7 @@ function BossFightHud(): JSXElement {
           let sparks = 1;
           if (combo >= 100) sparks = 4;
           else if (combo >= 50 || inFever) sparks = 3;
-          sparksAt(cx, cy, sparks, [main]);
+          sparksAt(cx, cy, sparks * 2, [main, text]);
           if (combo >= 100) {
             // flames: they rise instead of falling
             particles?.burst(cx, cy, {
@@ -526,10 +588,12 @@ function BossFightHud(): JSXElement {
         sfx.crit();
         flashBoss();
         float(`CRIT ${e.damage}`, "main", true, 20);
-        if (Math.random() < 0.35) hype(pick(HYPE) ?? "W", main);
-        sparksAt(boss.x, boss.y, 22, [main, text, bossFight.boss().color], 650);
-        shakeScreen(5, 220);
-        punch(1.015);
+        if (Math.random() < 0.8) hype(pick(HYPE) ?? "W", main);
+        sparksAt(boss.x, boss.y, 60, [main, text, bossFight.boss().color], 800);
+        shakeScreen(12, 260);
+        punch(1.025);
+        colorPulse(main, 0.35);
+        glitch(140);
         animate(
           bossBarRef,
           [
@@ -543,6 +607,9 @@ function BossFightHud(): JSXElement {
       case "typo":
         sfx.typo();
         float(`-${e.damage}`, "error");
+        shakeScreen(6, 180);
+        colorPulse(error, 0.25);
+        glitch(100);
         setFlashing(true);
         setTimeout(() => setFlashing(false), 120);
         if (e.brokenCombo >= 10) {
@@ -582,7 +649,9 @@ function BossFightHud(): JSXElement {
         );
         flashBoss();
         float(`${e.damage}`, "main", true, 10);
-        sparksAt(boss.x, boss.y, e.perfect ? 40 : 18, [main, text], 600);
+        sparksAt(boss.x, boss.y, e.perfect ? 120 : 50, [main, text], 750);
+        shakeScreen(e.perfect ? 14 : 8, 260);
+        colorPulse(main, e.perfect ? 0.45 : 0.3);
         if (e.perfect) {
           punch(1.03);
           hype("PERFECT", main, 2.6);
@@ -609,7 +678,9 @@ function BossFightHud(): JSXElement {
           ],
           { duration: 320, easing: "ease-in-out" },
         );
-        shakeScreen(bossFight.barrage() ? 7 : 14, 420);
+        shakeScreen(bossFight.barrage() ? 12 : 26, 480);
+        colorPulse(error, bossFight.barrage() ? 0.3 : 0.55);
+        glitch(bossFight.barrage() ? 150 : 320);
         animate(vignetteRef, [{ opacity: 1 }, { opacity: 0 }], {
           duration: 600,
           easing: "ease-out",
@@ -661,7 +732,9 @@ function BossFightHud(): JSXElement {
       case "fever":
         sfx.fever();
         shout("FEVER", main, 6);
-        punch(1.04, 300);
+        punch(1.05, 300);
+        shakeScreen(18, 450);
+        colorPulse(main, 0.55);
         document.body.setAttribute("data-gt-fever", "");
         sparksAt(boss.x, boss.y, 60, [main, text], 800);
         break;
@@ -679,9 +752,11 @@ function BossFightHud(): JSXElement {
           gold: `+${e.amount}`,
         };
         shout(label[e.kind] ?? e.kind, color, 4);
+        colorPulse(color, 0.4);
         if (e.kind === "bomb") {
           flashBoss();
-          shakeScreen(12, 400);
+          shakeScreen(24, 500);
+          glitch(250);
           particles?.burst(boss.x, boss.y, {
             count: 60,
             colors: [color, "#ffffff", bossFight.boss().color],
@@ -731,10 +806,12 @@ function BossFightHud(): JSXElement {
           ],
           { duration: 450, easing: "ease-in" },
         );
-        shakeScreen(14, 500);
-        punch(1.05, 350);
+        shakeScreen(30, 650);
+        punch(1.07, 380);
+        colorPulse(e.boss.color, 0.6);
+        glitch(400);
         particles?.burst(boss.x, boss.y, {
-          count: 140,
+          count: 400,
           colors: [e.boss.color, main, text, "#ffffff"],
           speed: 900,
           shape: "square",
@@ -743,7 +820,7 @@ function BossFightHud(): JSXElement {
           gravity: 700,
         });
         particles?.burst(boss.x, boss.y, {
-          count: 30,
+          count: 80,
           colors: ["#e8b84a", "#f3d27a"],
           speed: 700,
           shape: "coin",
@@ -819,11 +896,13 @@ function BossFightHud(): JSXElement {
         setTimeout(() => {
           const b = bossCenter();
           whiteFlash(0.8, 600);
-          shakeScreen(22, 650);
-          punch(1.06, 400);
+          shakeScreen(40, 800);
+          punch(1.08, 420);
+          colorPulse(main, 0.7);
+          glitch(500);
           flashBoss();
           particles?.burst(b.x, b.y, {
-            count: 220,
+            count: 500,
             colors: [main, text, "#ffffff", bossFight.boss().color],
             speed: 1100,
             shape: "square",
@@ -838,7 +917,9 @@ function BossFightHud(): JSXElement {
         sfx.phase();
         whiteFlash(0.5, 500);
         shout("PHASE 2", error, 5);
-        shakeScreen(12, 500);
+        shakeScreen(24, 600);
+        colorPulse(error, 0.6);
+        glitch(600);
         say(bossFight.boss().lines.hurt, true);
         break;
       case "mutator":
@@ -874,6 +955,26 @@ function BossFightHud(): JSXElement {
     }
   });
 
+  // phase 2: the boss can't sit still
+  let jitter: Animation | undefined;
+  createEffect(() => {
+    jitter?.cancel();
+    jitter = undefined;
+    if (!bossFight.phase2()) return;
+    jitter = animate(
+      portraitRef?.firstElementChild?.firstElementChild ?? undefined,
+      [
+        { translate: "0 0" },
+        { translate: "-2px 1px" },
+        { translate: "2px -1px" },
+        { translate: "-1px -2px" },
+        { translate: "0 0" },
+      ],
+      { duration: 160, iterations: Infinity },
+    );
+  });
+  onCleanup(() => jitter?.cancel());
+
   // lag spike: blur the words while it charges
   createEffect(() => {
     const wrapper = typingTest()?.querySelector<HTMLElement>(
@@ -892,6 +993,17 @@ function BossFightHud(): JSXElement {
   onMount(() => {
     if (canvasRef) particles = new ParticleLayer(canvasRef);
     if (bgCanvasRef) background = new BackgroundFx(bgCanvasRef);
+    unsubscribeBeat = onBeat(({ intensity, downbeat }) => {
+      if (!bossFight.started() || !isTestActive()) return;
+      const base = [0.06, 0.09, 0.13, 0.2][intensity] ?? 0.06;
+      const color =
+        intensity >= 2
+          ? (PULSE_COLORS[pulseIndex++ % PULSE_COLORS.length] as string)
+          : cssVar("--main-color", "#7fb069");
+      colorPulse(color, base * (downbeat ? 1.6 : 1));
+      if (intensity >= 1) punch(1 + 0.005 * intensity, 140);
+      if (intensity >= 3) shakeScreen(downbeat ? 6 : 3, 120);
+    });
     window.addEventListener("resize", onResize);
     // idle bob on the boss
     animate(
@@ -907,6 +1019,8 @@ function BossFightHud(): JSXElement {
   });
 
   onCleanup(() => {
+    unsubscribeBeat?.();
+    clearTimeout(glitchTimeout);
     unsubscribeInput();
     unsubscribeEvents();
     clearInterval(interval);
@@ -1135,6 +1249,7 @@ function BossFightHud(): JSXElement {
               "origin-left leading-none tabular-nums",
               comboSize(),
               bossFight.combo() >= 15 ? "text-main" : "text-sub",
+              bossFight.combo() >= 50 && "gt-rainbow",
             )}
           >
             {bossFight.combo()}

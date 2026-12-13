@@ -97,11 +97,56 @@ body[data-gt-dizzy] [data-ui-element="words"] {
   }
 }
 
-/* ---- fever ---- */
+/* ---- fever: typed letters cycle through colors ---- */
 body[data-gt-fever]
   [data-ui-element="words"]
   [data-ui-element="letter"][data-ui-state="correct"] {
   color: var(--main-color);
+  animation: gt-rainbow 1.2s linear infinite;
+}
+body[data-gt-fever]
+  [data-ui-element="words"]
+  [data-ui-element="word"]:nth-child(3n + 1)
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  animation-delay: -0.4s;
+}
+body[data-gt-fever]
+  [data-ui-element="words"]
+  [data-ui-element="word"]:nth-child(3n + 2)
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  animation-delay: -0.8s;
+}
+
+/* rainbow text: the combo counter at 50+ */
+.gt-rainbow {
+  animation: gt-rainbow 0.9s linear infinite;
+}
+
+@keyframes gt-rainbow {
+  0%,
+  100% {
+    color: var(--main-color);
+  }
+  20% {
+    color: #e0c44f;
+  }
+  40% {
+    color: #e07a4f;
+  }
+  60% {
+    color: #e083a6;
+  }
+  80% {
+    color: #7ec4e0;
+  }
+}
+
+/* ---- glitch: red/blue split on big hits ---- */
+body[data-gt-glitch] [data-ui-element="words"],
+body[data-gt-glitch] [data-ui-element="bossFightHud"] {
+  text-shadow:
+    -3px 0 rgb(255 40 90 / 0.55),
+    3px 0 rgb(40 200 255 / 0.55);
 }
 body[data-gt-fever] [data-ui-element="caret"] {
   background: var(--main-color);
@@ -149,7 +194,9 @@ body[data-gt-earthquake] #typingTest {
   body[data-gt-disco] header,
   body[data-gt-disco] footer,
   body[data-gt-earthquake] #typingTest,
-  [data-gt-power] [data-ui-element="letter"] {
+  [data-gt-power] [data-ui-element="letter"],
+  body[data-gt-fever] [data-ui-element="letter"],
+  .gt-rainbow {
     animation: none;
   }
 }

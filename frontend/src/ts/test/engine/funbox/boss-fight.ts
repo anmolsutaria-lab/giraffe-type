@@ -275,7 +275,7 @@ export type MutatorId =
 
 export type MutatorDef = { id: MutatorId; name: string; text: string };
 
-/** chaos events: one rolls every ~25s for 9s. each one has a payoff */
+/** chaos events: one rolls every ~14s for 9s. each one has a payoff */
 export const MUTATORS: MutatorDef[] = [
   { id: "crit_storm", name: "CRIT STORM", text: "every 5th key crits" },
   {
@@ -339,8 +339,8 @@ const BARRAGE_KEYS = 5;
 const BEST_KEY = "giraffetype-bossfight-best";
 export const ULT_KEYS = 10;
 const ULT_DAMAGE = 0.2;
-const FIRST_MUTATOR = 15000;
-const MUTATOR_EVERY = 25000;
+const FIRST_MUTATOR = 8000;
+const MUTATOR_EVERY = 14000;
 const MUTATOR_MS = 9000;
 const STREAK_WINDOW = 25000;
 const OVERKILL_MS = 9000;
