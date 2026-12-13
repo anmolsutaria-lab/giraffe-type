@@ -17,8 +17,17 @@ import { isTestActive } from "../state";
  * Engine only: no DOM, no input imports. The HUD feeds it input and ticks.
  */
 
-export type BossGimmick = "none" | "heal" | "rage" | "blur" | "shield";
-export type BossChaos = "none" | "quake" | "dizzy";
+export type BossGimmick =
+  | "none"
+  | "heal"
+  | "rage"
+  | "blur"
+  | "shield"
+  | "drain"
+  | "barrage"
+  | "jam"
+  | "tank";
+export type BossChaos = "none" | "quake" | "dizzy" | "bsod";
 
 export type BossLines = {
   spawn: string[];
@@ -35,7 +44,16 @@ export type BossDef = {
   gimmickText: string;
   chaos: BossChaos;
   color: string;
-  shape: "keycap" | "backspace" | "kraken" | "spike" | "crown";
+  shape:
+    | "keycap"
+    | "backspace"
+    | "kraken"
+    | "spike"
+    | "crown"
+    | "bubble"
+    | "triad"
+    | "monitor"
+    | "spacebar";
   attackEveryMs: number;
   chargeMs: number;
   attackDamage: number;
@@ -105,6 +123,26 @@ export const BOSSES: BossDef[] = [
     },
   },
   {
+    name: "Autocorrect",
+    title: "ducking menace",
+    gimmick: "drain",
+    gimmickText: "its hits steal your overdrive and heal it",
+    chaos: "none",
+    color: "#5fa88a",
+    shape: "bubble",
+    attackEveryMs: 7500,
+    chargeMs: 3000,
+    attackDamage: 22,
+    blockKeys: 12,
+    lines: {
+      spawn: ["did you mean: lose?", "i know what you meant. i don't care"],
+      typo: ["fixed it for you :)", "did you mean that?", "corrected."],
+      attack: ["DID YOU MEAN", "AUTO REPLACE", "SUGGESTION!"],
+      hurt: ["that's not a word!", "ducking hurt"],
+      death: ["did you mean... defeat..."],
+    },
+  },
+  {
     name: "The Lag Spike",
     title: "now you see it",
     gimmick: "blur",
@@ -122,6 +160,70 @@ export const BOSSES: BossDef[] = [
       attack: ["999 MS", "FRAME DROP", "connection unstable"],
       hurt: ["that hit... registered?", "lag compensation pls"],
       death: ["disconnected from server"],
+    },
+  },
+  {
+    name: "Ctrl Alt Delete",
+    title: "three keys, one goal",
+    gimmick: "barrage",
+    gimmickText: "every attack is a 4 hit barrage",
+    chaos: "none",
+    color: "#7a8fb8",
+    shape: "triad",
+    attackEveryMs: 7000,
+    chargeMs: 2800,
+    attackDamage: 24,
+    blockKeys: 12,
+    lines: {
+      spawn: ["have you tried turning it off", "three of us. one of you."],
+      typo: ["end task: you", "not responding lol", "force quit"],
+      attack: ["CTRL", "ALT", "DELETE"],
+      hurt: ["task manager!!", "we're crashing"],
+      death: ["shutting... down..."],
+    },
+  },
+  {
+    name: "The Blue Screen",
+    title: "fatal exception",
+    gimmick: "jam",
+    gimmickText: "its hits jam your combo damage for 4s",
+    chaos: "bsod",
+    color: "#3f7fd0",
+    shape: "monitor",
+    attackEveryMs: 7000,
+    chargeMs: 2800,
+    attackDamage: 26,
+    blockKeys: 13,
+    lines: {
+      spawn: [":( your pc ran into a problem", "collecting error info... 0%"],
+      typo: ["stop code: you", "page fault", "irql not less or equal"],
+      attack: ["FATAL ERROR", "SYSTEM HALTED", "0x0000DEAD"],
+      hurt: ["dumping memory...", "restarting in 5..."],
+      death: ["your pc will restart now"],
+    },
+  },
+  {
+    name: "Spacebar Titan",
+    title: "the biggest key",
+    gimmick: "tank",
+    gimmickText: "60% more hp, hits like a truck",
+    chaos: "quake",
+    color: "#a98a6b",
+    shape: "spacebar",
+    attackEveryMs: 9000,
+    chargeMs: 3400,
+    attackDamage: 38,
+    blockKeys: 16,
+    lines: {
+      spawn: ["you press me more than anyone", "THUNK."],
+      typo: [
+        "you missed me? i'm HUGE",
+        "thunk thunk",
+        "between words, as always",
+      ],
+      attack: ["SPACE SLAM", "THUUUNK", "FULL WIDTH"],
+      hurt: ["my stabilizers!", "stop pressing me"],
+      death: ["the space... between us..."],
     },
   },
   {
@@ -180,7 +282,7 @@ export const RELICS: RelicDef[] = [
   {
     id: "vampire",
     name: "Vampire Fangs",
-    text: "heal 1 hp every 10 clean keys",
+    text: "heal 1 hp every 20 clean keys",
     icon: "fa-tint",
     max: 3,
   },
@@ -253,7 +355,7 @@ export const POWER_WORDS: Record<
     text: "12% of the boss's max hp, breaks shields",
     color: "#e07a4f",
   },
-  heal: { label: "heal", text: "+25 hp", color: "#e083a6" },
+  heal: { label: "heal", text: "+12 hp", color: "#e083a6" },
   freeze: {
     label: "freeze",
     text: "cancels the attack, boss frozen 8s",
@@ -271,7 +373,13 @@ export type MutatorId =
   | "bullet_time"
   | "disco"
   | "meteor_shower"
-  | "earthquake";
+  | "earthquake"
+  | "glass_cannon"
+  | "jackpot"
+  | "berserk"
+  | "combo_lock"
+  | "low_gravity"
+  | "overclock";
 
 export type MutatorDef = { id: MutatorId; name: string; text: string };
 
@@ -305,6 +413,24 @@ export const MUTATORS: MutatorDef[] = [
     name: "EARTHQUAKE",
     text: "everything shakes. 1.5x damage",
   },
+  { id: "glass_cannon", name: "GLASS CANNON", text: "you hit 3x. you take 2x" },
+  { id: "jackpot", name: "JACKPOT", text: "every 7th key pays out" },
+  {
+    id: "berserk",
+    name: "BERSERK",
+    text: "2x damage both ways, faster attacks",
+  },
+  {
+    id: "combo_lock",
+    name: "COMBO LOCK",
+    text: "typos can't break your combo, but they hurt 2x",
+  },
+  {
+    id: "low_gravity",
+    name: "LOW GRAVITY",
+    text: "everything floats. overdrive fills faster",
+  },
+  { id: "overclock", name: "OVERCLOCK", text: "overdrive fills 3x faster" },
 ];
 
 export const COMBO_TIERS: { at: number; name: string }[] = [
@@ -319,11 +445,11 @@ export const COMBO_TIERS: { at: number; name: string }[] = [
 
 const PLAYER_MAX_HP = 100;
 const BASE_BOSS_HP = 600;
-const BOSS_HP_SCALE = 1.55;
+const BOSS_HP_SCALE = 1.45;
 const BASE_KEY_DAMAGE = 1.4;
 const CRIT_EVERY = 10;
 const CRIT_MULT = 4;
-const HEAL_ON_KILL = 20;
+const HEAL_ON_KILL = 8;
 const FIRST_ATTACK_DELAY = 3000;
 const SHIELD_BREAK_COMBO = 15;
 const SHIELD_REDUCTION = 0.2;
@@ -332,6 +458,7 @@ const FEVER_AT = 20;
 const FEVER_MS = 8000;
 const FRENZY_MS = 6000;
 const FREEZE_MS = 8000;
+const JAM_MS = 4000;
 const PERFECT_BLOCK = 0.5; // block within the first half of the charge
 const BARRAGE_HITS = 3;
 const BARRAGE_CHARGE_MS = 1500;
@@ -353,7 +480,14 @@ export type BossFightEvent =
   | { type: "insured"; combo: number }
   | { type: "charge"; barrage: boolean }
   | { type: "blocked"; damage: number; perfect: boolean }
-  | { type: "attacked"; damage: number; healed: number; boss: BossDef }
+  | {
+      type: "attacked";
+      damage: number;
+      healed: number;
+      boss: BossDef;
+      drained: number;
+    }
+  | { type: "jackpot"; amount: number }
   | { type: "shieldBreak" }
   | { type: "rage" }
   | { type: "combo"; combo: number; name: string }
@@ -433,6 +567,7 @@ const s = createRoot(() => ({
   mutator: createSignal<MutatorDef | null>(null),
   mutatorUntil: createSignal(0),
   killStreak: createSignal(0),
+  jamUntil: createSignal(0),
 }));
 
 let dead = false;
@@ -469,7 +604,8 @@ export function bossDisplayName(level: number): string {
 }
 
 export function bossMaxHp(level: number): number {
-  return Math.round(BASE_BOSS_HP * BOSS_HP_SCALE ** (level - 1));
+  const tank = bossFor(level).gimmick === "tank" ? 1.6 : 1;
+  return Math.round(BASE_BOSS_HP * BOSS_HP_SCALE ** (level - 1) * tank);
 }
 
 export function comboMultiplier(combo: number): number {
@@ -506,12 +642,18 @@ function dealtMult(): number {
   return (
     (mutatorIs("big_head") ? 2 : 1) *
     (mutatorIs("double_trouble") ? 2 : 1) *
-    (mutatorIs("earthquake") ? 1.5 : 1)
+    (mutatorIs("earthquake") ? 1.5 : 1) *
+    (mutatorIs("glass_cannon") ? 3 : 1) *
+    (mutatorIs("berserk") ? 2 : 1)
   );
 }
 
 function damageTakenMult(): number {
-  return Math.max(0.4, 1 - 0.2 * relic("thick"));
+  return (
+    Math.max(0.4, 1 - 0.2 * relic("thick")) *
+    (mutatorIs("glass_cannon") ? 2 : 1) *
+    (mutatorIs("berserk") ? 2 : 1)
+  );
 }
 
 function scoreMult(): number {
@@ -549,12 +691,13 @@ function attackEveryMs(level: number, raged: boolean): number {
     bossFor(level).attackEveryMs *
     (raged ? 0.55 : 1) *
     (s.phase2[0]() ? 0.75 : 1) *
-    (mutatorIs("double_trouble") ? 0.5 : 1)
+    (mutatorIs("double_trouble") ? 0.5 : 1) *
+    (mutatorIs("berserk") ? 0.7 : 1)
   );
 }
 
 function attackDamageFor(level: number): number {
-  const base = bossFor(level).attackDamage + loopOf(level) * 6;
+  const base = (bossFor(level).attackDamage + loopOf(level) * 6) * 1.3;
   return Math.round(
     base *
       (s.barrage[0]() ? 0.4 : 1) *
@@ -593,6 +736,7 @@ export const bossFight = {
   mutator: s.mutator[0],
   mutatorUntil: s.mutatorUntil[0],
   killStreak: s.killStreak[0],
+  jamUntil: s.jamUntil[0],
   playerMaxHp: PLAYER_MAX_HP,
   boss: (): BossDef => bossFor(s.level[0]()),
   maxHp: (): number => bossMaxHp(s.level[0]()),
@@ -643,6 +787,7 @@ export function resetBossFight(): void {
   s.mutator[1](null);
   s.mutatorUntil[1](0);
   s.killStreak[1](0);
+  s.jamUntil[1](0);
   lastMutator = null;
   lastKillAt = -Infinity;
 }
@@ -736,7 +881,7 @@ function hurtPlayer(amount: number): void {
   let hp = Math.max(0, s.playerHp[0]() - amount);
   if (hp === 0 && relic("secondWind") > 0) {
     s.relics[1]({ ...s.relics[0](), secondWind: relic("secondWind") - 1 });
-    hp = 40;
+    hp = 25;
     bossFightEvent.dispatch({ type: "revive" });
   }
   s.playerHp[1](hp);
@@ -810,13 +955,21 @@ function onCorrect(): void {
       if (damageBoss(ult)) return;
     }
   } else {
-    addOverdrive(isFever(t) ? 1.2 : 0.7);
+    const gain =
+      (isFever(t) ? 1.2 : 0.7) * (mutatorIs("overclock") ? 3 : 1) +
+      (mutatorIs("low_gravity") ? 0.6 : 0);
+    addOverdrive(gain);
   }
 
   // vampire fangs
   cleanKeys++;
-  if (relic("vampire") > 0 && cleanKeys % 10 === 0) {
+  if (relic("vampire") > 0 && cleanKeys % 20 === 0) {
     healPlayer(relic("vampire"));
+  }
+
+  if (mutatorIs("jackpot") && combo % 7 === 0) {
+    addScore(77);
+    bossFightEvent.dispatch({ type: "jackpot", amount: 77 });
   }
 
   if (s.shield[0]() && combo >= SHIELD_BREAK_COMBO) {
@@ -858,13 +1011,14 @@ function onCorrect(): void {
 
   const isCrit = combo % critEvery() === 0;
   const shielded = s.shield[0]();
+  const jammed = s.jamUntil[0]() > t;
   const damage =
     BASE_KEY_DAMAGE *
-      comboMultiplier(combo) *
+      (jammed ? 1 : comboMultiplier(combo)) *
       (isCrit ? CRIT_MULT : 1) *
       (shielded ? SHIELD_REDUCTION : 1) *
       (1 + 0.25 * relic("sharp")) *
-      (isFever(t) ? 2 : 1) *
+      (isFever(t) && !jammed ? 2 : 1) *
       (isFrenzy(t) ? 2 : 1) *
       dealtMult() +
     (mutatorIs("meteor_shower") ? 1.5 : 0);
@@ -884,7 +1038,9 @@ function onIncorrect(): void {
   if (s.ultCharge[0]() > 0) s.ultCharge[1](0);
   cleanKeys = 0;
   let broken = 0;
-  if (combo >= 10 && insuranceLeft > 0) {
+  if (mutatorIs("combo_lock")) {
+    // combo survives, the hp doesn't
+  } else if (combo >= 10 && insuranceLeft > 0) {
     insuranceLeft--;
     bossFightEvent.dispatch({ type: "insured", combo });
   } else {
@@ -895,7 +1051,9 @@ function onIncorrect(): void {
   const damage = Math.max(
     1,
     Math.round(
-      (3 + Math.min(loopOf(level) * 2 + level, 10)) * damageTakenMult(),
+      (4 + Math.min(loopOf(level) * 2 + level * 1.5, 14)) *
+        damageTakenMult() *
+        (mutatorIs("combo_lock") ? 2 : 1),
     ),
   );
   bossFightEvent.dispatch({ type: "typo", damage, brokenCombo: broken });
@@ -936,8 +1094,8 @@ export function bossFightPowerWord(kind: PowerKind): void {
       return;
     }
     case "heal":
-      healPlayer(25);
-      bossFightEvent.dispatch({ type: "power", kind, amount: 25 });
+      healPlayer(12);
+      bossFightEvent.dispatch({ type: "power", kind, amount: 12 });
       return;
     case "freeze":
       s.charging[1](false);
@@ -1000,14 +1158,13 @@ export function bossFightTick(): boolean {
   if (!s.charging[0]()) {
     if (t >= s.nextAttackAt[0]() && t >= s.frozenUntil[0]()) {
       // later bosses mix in barrages: three quick small swings
+      const alwaysBarrage = bossFor(level).gimmick === "barrage";
       if (
         barrageLeft === 0 &&
         !s.barrage[0]() &&
-        // barrages from the very first boss
-        level >= 1 &&
-        Math.random() < 0.35
+        (alwaysBarrage || Math.random() < 0.35)
       ) {
-        barrageLeft = BARRAGE_HITS;
+        barrageLeft = alwaysBarrage ? 4 : BARRAGE_HITS;
       }
       if (barrageLeft > 0) {
         barrageLeft--;
@@ -1040,8 +1197,29 @@ export function bossFightTick(): boolean {
   if (boss.gimmick === "shield" && !s.shield[0]()) {
     s.shield[1](true);
   }
+  let drained = 0;
+  if (boss.gimmick === "drain") {
+    drained = Math.min(s.overdrive[0](), 35);
+    if (drained > 0) {
+      s.overdrive[1](s.overdrive[0]() - drained);
+      s.ultCharge[1](0);
+    }
+    const max = bossMaxHp(level);
+    const heal = Math.round(max * 0.06);
+    healed += heal;
+    s.bossHp[1](Math.min(max, s.bossHp[0]() + heal));
+  }
+  if (boss.gimmick === "jam") {
+    s.jamUntil[1](t + JAM_MS);
+  }
   scheduleNextAttack(t);
-  bossFightEvent.dispatch({ type: "attacked", damage, healed, boss });
+  bossFightEvent.dispatch({
+    type: "attacked",
+    damage,
+    healed,
+    boss,
+    drained,
+  });
   hurtPlayer(damage);
   return dead;
 }

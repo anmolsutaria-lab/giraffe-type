@@ -262,6 +262,9 @@ function timerStep(now: number, catchingUp: boolean): void {
 
 function checkIfTimerIsSlow(drift: number): void {
   if (!slowTimerFailEnabled) return;
+  // giraffetype: boss fight never saves to a leaderboard, and its effects can
+  // make the timer drift. don't kill the run over it
+  if (getTestSettings().funbox.includes("boss_fight")) return;
   if (
     (getTestSettings().mode === "time" &&
       getTestSettings().time < 130 &&

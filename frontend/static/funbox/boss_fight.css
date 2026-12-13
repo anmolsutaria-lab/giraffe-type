@@ -97,48 +97,138 @@ body[data-gt-dizzy] [data-ui-element="words"] {
   }
 }
 
-/* ---- fever + chaos: typed letters cycle through colors ---- */
+/* ---- vibes: typed letters animate in the current vibe's palette ---- */
+/* the palette lives in --gt-c1..4, set on body by the boss fight HUD */
 body:is([data-gt-fever], [data-gt-chaos])
   [data-ui-element="words"]
   [data-ui-element="letter"][data-ui-state="correct"] {
-  color: var(--main-color);
-  animation: gt-rainbow 1.2s linear infinite;
+  color: var(--gt-c1, var(--main-color));
+  animation: gt-cycle 1.2s linear infinite;
+}
+body[data-gt-letters="flicker"]
+  [data-ui-element="words"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  animation: gt-flicker 0.4s steps(2, jump-none) infinite;
+}
+body[data-gt-letters="wave"]
+  [data-ui-element="words"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  display: inline-block;
+  animation: gt-wave 0.9s ease-in-out infinite;
+}
+body[data-gt-letters="pulse"]
+  [data-ui-element="words"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  animation: gt-pulse 0.5s ease-in-out infinite alternate;
+}
+body[data-gt-letters="shadow"]
+  [data-ui-element="words"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  text-shadow:
+    0.06em 0.06em 0 var(--gt-c2, var(--sub-color)),
+    0.12em 0.12em 0 var(--gt-c3, var(--sub-alt-color));
+  animation: gt-pulse 0.8s ease-in-out infinite alternate;
+}
+body[data-gt-letters="bounce"]
+  [data-ui-element="words"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  display: inline-block;
+  animation: gt-bounce 0.6s cubic-bezier(0.3, 0, 0.3, 1) infinite;
+}
+body[data-gt-letters="tilt"]
+  [data-ui-element="words"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  display: inline-block;
+  animation: gt-tilt 1.1s ease-in-out infinite;
 }
 body:is([data-gt-fever], [data-gt-chaos])
   [data-ui-element="words"]
   [data-ui-element="word"]:nth-child(3n + 1)
   [data-ui-element="letter"][data-ui-state="correct"] {
-  animation-delay: -0.4s;
+  animation-delay: -0.3s;
 }
 body:is([data-gt-fever], [data-gt-chaos])
   [data-ui-element="words"]
   [data-ui-element="word"]:nth-child(3n + 2)
   [data-ui-element="letter"][data-ui-state="correct"] {
-  animation-delay: -0.8s;
+  animation-delay: -0.6s;
 }
 
-/* rainbow text: the combo counter at 50+ */
+/* combo counter */
 .gt-rainbow {
-  animation: gt-rainbow 0.9s linear infinite;
+  animation: gt-cycle 0.9s linear infinite;
 }
 
-@keyframes gt-rainbow {
+@keyframes gt-cycle {
   0%,
   100% {
-    color: var(--main-color);
+    color: var(--gt-c1, var(--main-color));
   }
-  20% {
-    color: #e0c44f;
+  33% {
+    color: var(--gt-c2, var(--main-color));
+  }
+  66% {
+    color: var(--gt-c3, var(--main-color));
+  }
+}
+
+@keyframes gt-flicker {
+  0% {
+    color: var(--gt-c1, var(--main-color));
+  }
+  100% {
+    color: var(--gt-c2, var(--text-color));
+  }
+}
+
+@keyframes gt-wave {
+  0%,
+  100% {
+    transform: translateY(0);
+    color: var(--gt-c1, var(--main-color));
+  }
+  50% {
+    transform: translateY(-0.07em);
+    color: var(--gt-c2, var(--main-color));
+  }
+}
+
+@keyframes gt-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+    color: var(--gt-c1, var(--main-color));
   }
   40% {
-    color: #e07a4f;
+    transform: translateY(-0.12em);
+    color: var(--gt-c4, var(--main-color));
   }
-  60% {
-    color: #e083a6;
+}
+
+@keyframes gt-tilt {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+    color: var(--gt-c1, var(--main-color));
   }
-  80% {
-    color: #7ec4e0;
+  50% {
+    transform: rotate(6deg);
+    color: var(--gt-c2, var(--main-color));
   }
+}
+
+@keyframes gt-pulse {
+  from {
+    color: var(--gt-c1, var(--main-color));
+  }
+  to {
+    color: var(--gt-c3, var(--main-color));
+  }
+}
+
+/* ---- chaos: the blue screen drains the color out ---- */
+body[data-gt-bsod] #typingTest {
+  filter: grayscale(1) sepia(0.4) hue-rotate(185deg) contrast(1.1);
 }
 
 /* ---- glitch: red/blue split on big hits ---- */
@@ -196,6 +286,7 @@ body[data-gt-earthquake] #typingTest {
   body[data-gt-earthquake] #typingTest,
   [data-gt-power] [data-ui-element="letter"],
   body:is([data-gt-fever], [data-gt-chaos]) [data-ui-element="letter"],
+  body[data-gt-letters] [data-ui-element="letter"],
   .gt-rainbow {
     animation: none;
   }

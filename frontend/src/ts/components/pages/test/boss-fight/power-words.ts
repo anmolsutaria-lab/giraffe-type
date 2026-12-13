@@ -12,14 +12,14 @@ import * as TestWords from "../../../../test/engine/test-words";
 const WEIGHTS: [PowerKind, number][] = [
   ["bomb", 30],
   ["frenzy", 22],
-  ["heal", 20],
+  ["heal", 12],
   ["freeze", 16],
   ["gold", 12],
 ];
 
 function pickKind(lowHp: boolean): PowerKind {
   const weights = WEIGHTS.map(
-    ([kind, w]) => [kind, kind === "heal" && lowHp ? w * 3 : w] as const,
+    ([kind, w]) => [kind, kind === "heal" && lowHp ? w * 1.5 : w] as const,
   );
   const total = weights.reduce((sum, [, w]) => sum + w, 0);
   let roll = Math.random() * total;

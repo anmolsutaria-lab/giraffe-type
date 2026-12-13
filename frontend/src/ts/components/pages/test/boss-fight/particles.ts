@@ -12,7 +12,7 @@ type Particle = {
   maxLife: number;
   size: number;
   color: string;
-  shape: "spark" | "square" | "coin";
+  shape: "spark" | "square" | "coin" | "ring" | "star" | "triangle";
   spin: number;
   angle: number;
   gravity: number;
@@ -41,6 +41,8 @@ export class ParticleLayer {
   private running = false;
   private last = 0;
   private disabled: boolean;
+  /** 1 is normal, negative makes everything float up (low gravity) */
+  gravityScale = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -109,7 +111,7 @@ export class ParticleLayer {
     for (const p of this.particles) {
       p.life -= dt;
       if (p.life <= 0) continue;
-      p.vy += p.gravity * dt;
+      p.vy += p.gravity * this.gravityScale * dt;
       p.vx *= 1 - 1.5 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -124,6 +126,31 @@ export class ParticleLayer {
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03);
+        ctx.stroke();
+      } else if (p.shape === "star" || p.shape === "triangle") {
+        const points = p.shape === "star" ? 5 : 3;
+        const outer = p.size * 1.3;
+        const inner = p.shape === "star" ? outer * 0.45 : outer;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.beginPath();
+        const steps = p.shape === "star" ? points * 2 : points;
+        for (let i = 0; i < steps; i++) {
+          const r = p.shape === "star" && i % 2 === 1 ? inner : outer;
+          const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else if (p.shape === "ring") {
+        // expanding shockwave ring
+        const grow = 1 + (1 - p.life / p.maxLife) * 7;
+        ctx.lineWidth = Math.max(1, p.size * 0.4);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * grow, 0, Math.PI * 2);
         ctx.stroke();
       } else if (p.shape === "coin") {
         ctx.beginPath();

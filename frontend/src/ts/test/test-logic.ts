@@ -272,12 +272,15 @@ function requestRestart(options: RestartRequestOptions): void {
     return;
   }
 
-  let withSameWordset = options.withSameWordset ?? false;
+  let withSameWordset =
+    (options.withSameWordset ?? false) &&
+    !getConfig.funbox.includes("boss_fight");
 
   if (isTestActive()) {
     if (options.isQuickRestart) {
       if (getTestSettings().mode !== "zen") options.event?.preventDefault();
       if (
+        !getTestSettings().funbox.includes("boss_fight") &&
         !canQuickRestart(
           getTestSettings().mode,
           getTestSettings().words,
@@ -547,7 +550,10 @@ async function init(token: number): Promise<"ok" | "failed" | "superseded"> {
   // the words are generated from the settings as they are now: a settings
   // change from here on supersedes this generation
   takeTestSettings(CustomText.getData());
-  const { withSameWordset } = getRestartOptions();
+  // giraffetype: a boss fight never replays the same words, every run is new
+  const withSameWordset =
+    getRestartOptions().withSameWordset &&
+    !getConfig.funbox.includes("boss_fight");
   setIsRepeated(withSameWordset);
   setIsPaceRepeat(getConfig.repeatedPace && withSameWordset);
 

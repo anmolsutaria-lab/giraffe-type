@@ -29,11 +29,9 @@ function play(mode: Gamemode): void {
   // one game mode at a time, regular funboxes can stay on
   const others = getConfig.funbox.filter((it) => !isGamemodeFunbox(it));
   setConfig("funbox", [...others, mode.funbox]);
-  // the modes need room to breathe
-  if (getConfig.mode !== "time" || getConfig.time < 60) {
-    setConfig("mode", "time");
-    setConfig("time", 60);
-  }
+  // runs are endless: they end when you die, not on a timer
+  setConfig("mode", "time");
+  setConfig("time", 0);
   void navigate({ to: "/" });
 }
 

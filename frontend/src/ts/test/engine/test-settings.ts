@@ -116,6 +116,8 @@ export function takeTestSettings(customText: CustomTextSettings): void {
 export const isLongTest = createRoot(() =>
   createMemo(
     () =>
+      // giraffetype: boss fight runs are endless by design, tab still restarts
+      !testSettings.funbox.includes("boss_fight") &&
       !canQuickRestart(
         testSettings.mode,
         testSettings.words,

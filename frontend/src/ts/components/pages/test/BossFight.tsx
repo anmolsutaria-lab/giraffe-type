@@ -42,6 +42,7 @@ import {
   startMusic,
   stopMusic,
 } from "./boss-fight/sfx";
+import { nextVibe, ParticleShape, ShakeStyle, Vibe } from "./boss-fight/vibes";
 import { BossPortrait } from "./BossPortrait";
 
 const reducedMotion = (): boolean =>
@@ -79,9 +80,11 @@ const BODY_FLAGS = [
   "data-gt-earthquake",
   "data-gt-glitch",
   "data-gt-chaos",
+  "data-gt-letters",
+  "data-gt-bsod",
 ];
 
-const PULSE_COLORS = ["#7fb069", "#e0c44f", "#e07a4f", "#e083a6", "#7ec4e0"];
+const VIBE_VARS = ["--gt-c1", "--gt-c2", "--gt-c3", "--gt-c4"];
 
 const HYPE = [
   "SHEESH",
@@ -98,6 +101,24 @@ const HYPE = [
   "GG",
   "CRACKED",
   "NO MERCY",
+  "GOATED",
+  "UNREAL",
+  "SPEED DEMON",
+  "MAIN CHARACTER",
+  "TOO EASY",
+  "FINGERS OF STEEL",
+  "LEGEND",
+  "KEYBOARD WARRIOR",
+  "ZONE",
+  "FLOW STATE",
+  "INSANE",
+  "UNSTOPPABLE",
+  "ABSOLUTE CINEMA",
+  "LET HIM COOK",
+  "BUILT FOR THIS",
+  "NO DIFF",
+  "CLUTCH",
+  "TYPED.",
 ];
 
 const STREAK_NAMES = ["", "", "DOUBLE KILL", "TRIPLE KILL", "QUAD KILL"];
@@ -139,6 +160,8 @@ type Hype = {
   rotate: number;
   color: string;
   size: number;
+  /** how it enters: pop, slam, slide or spin */
+  variant: number;
 };
 
 type Laser = {
@@ -271,19 +294,84 @@ function BossFightHud(): JSXElement {
   };
 
   /** tiny shake on every key, grows with the combo */
+  // ---- vibes: the look rotates so the chaos never repeats itself
+  const [vibe, setVibe] = createSignal<Vibe>(nextVibe(undefined));
+  // event callbacks read the current vibe, they don't track it
+  const currentVibe = (): Vibe => untrack(vibe);
+  const palette = (): string[] => currentVibe().colors;
+  const paletteColor = (): string =>
+    palette()[pulseIndex++ % palette().length] as string;
+  createEffect(() => {
+    const v = vibe();
+    v.colors.forEach((c, i) =>
+      document.body.style.setProperty(VIBE_VARS[i] as string, c),
+    );
+    document.body.setAttribute("data-gt-letters", v.letters);
+  });
+  const changeVibe = (): void => {
+    const v = nextVibe(currentVibe());
+    setVibe(v);
+    hype(v.name.toUpperCase(), v.colors[0], 1.8);
+  };
+
+  const SHAKES: Record<ShakeStyle, (s: number) => string> = {
+    jolt: (s) =>
+      `translate(${(Math.random() - 0.5) * 2 * s}px, ${(Math.random() - 0.5) * 2 * s}px)`,
+    tilt: (s) => `rotate(${(Math.random() < 0.5 ? -1 : 1) * s * 0.18}deg)`,
+    zoom: (s) => `scale(${1 + s * 0.004})`,
+    skew: (s) => `skewX(${(Math.random() < 0.5 ? -1 : 1) * s * 0.4}deg)`,
+    bounce: (s) => `translateY(${-s * 1.2}px)`,
+    spin: (s) => `rotate(${(Math.random() < 0.5 ? -1 : 1) * s * 0.35}deg)`,
+    squash: (s) => `scale(${1 + s * 0.005}, ${1 - s * 0.004})`,
+    drift: (s) => `translateX(${(Math.random() < 0.5 ? -1 : 1) * s * 2.2}px)`,
+  };
+
+  /** small shake on every key, the style comes from the vibe */
   const microShake = (combo: number): void => {
     const s = Math.min(6, 2.5 + combo / 25);
-    const dx = (Math.random() - 0.5) * 2 * s;
-    const dy = (Math.random() - 0.5) * 2 * s;
+    const style = pick(currentVibe().shakes) ?? "jolt";
     animate(
       typingTest() ?? undefined,
       [
-        { transform: "translate(0, 0)" },
-        { transform: `translate(${dx}px, ${dy}px)` },
-        { transform: "translate(0, 0)" },
+        { transform: "none" },
+        { transform: SHAKES[style](s) },
+        { transform: "none" },
       ],
       { duration: 90, composite: "add" },
     );
+  };
+
+  /** hit particles in the vibe's style */
+  const hitBurst = (x: number, y: number, count: number, speed = 550): void => {
+    const shape: ParticleShape = pick(currentVibe().particles) ?? "spark";
+    if (shape === "ring") {
+      particles?.burst(x, y, {
+        count: 1,
+        colors: palette(),
+        speed: 0,
+        size: 7,
+        life: 0.45,
+        gravity: 0,
+        shape: "ring",
+      });
+      particles?.burst(x, y, {
+        count: Math.ceil(count / 2),
+        colors: palette(),
+        speed,
+        size: 4,
+        life: 0.5,
+      });
+      return;
+    }
+    particles?.burst(x, y, {
+      count,
+      colors: palette(),
+      speed,
+      size: shape === "spark" ? 4 : 5,
+      life: 0.5,
+      shape,
+      gravity: shape === "coin" ? 900 : 700,
+    });
   };
 
   let glitchTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -362,6 +450,9 @@ function BossFightHud(): JSXElement {
   const clearBodyFlags = (): void => {
     for (const name of BODY_FLAGS) document.body.removeAttribute(name);
   };
+  onCleanup(() => {
+    for (const name of VIBE_VARS) document.body.style.removeProperty(name);
+  });
 
   const hype = (text: string, color: string, size = 2.2): void => {
     const id = ++hypeId;
@@ -370,7 +461,11 @@ function BossFightHud(): JSXElement {
     const y = top ? 4 + Math.random() * 14 : 74 + Math.random() * 16;
     const x = 8 + Math.random() * 84;
     const rotate = (Math.random() - 0.5) * 30;
-    setHypes((h) => [...h.slice(-5), { id, text, x, y, rotate, color, size }]);
+    const variant = Math.floor(Math.random() * 6);
+    setHypes((h) => [
+      ...h.slice(-5),
+      { id, text, x, y, rotate, color, size, variant },
+    ]);
     setTimeout(() => setHypes((h) => h.filter((it) => it.id !== id)), 1300);
   };
 
@@ -457,14 +552,18 @@ function BossFightHud(): JSXElement {
     } else {
       stopMusic();
     }
-    const bgLevel = live ? 3 : 0;
     background?.set(
-      bgLevel,
+      currentVibe().background,
       bossFight.phase2()
-        ? cssVar("--error-color", "#c9594b")
-        : cssVar("--main-color", "#7fb069"),
+        ? [cssVar("--error-color", "#c9594b"), ...palette().slice(0, 2)]
+        : palette(),
       live,
+      1 + Math.min(combo, 100) / 80,
     );
+    if (particles) {
+      particles.gravityScale =
+        live && bossFight.mutator()?.id === "low_gravity" ? -0.35 : 1;
+    }
     // phase 2 bosses glitch the HUD every so often
     if (live && bossFight.phase2() && Math.random() < 0.035) hudGlitch();
     const mutator = bossFight.mutator()?.id;
@@ -503,6 +602,7 @@ function BossFightHud(): JSXElement {
         setShownScore(0);
         setHypes([]);
         setLaser(null);
+        setVibe(nextVibe(currentVibe()));
         saidHurt = false;
         stopChargePulse();
         clearBodyFlags();
@@ -523,15 +623,12 @@ function BossFightHud(): JSXElement {
       case "hit": {
         sfx.hit(bossFight.combo());
         microShake(bossFight.combo());
-        colorPulse(
-          PULSE_COLORS[pulseIndex++ % PULSE_COLORS.length] as string,
-          0.07,
-        );
+        colorPulse(paletteColor(), 0.045);
         if (bossFight.combo() % 2 === 0) flashBoss();
         float(`${e.damage}`, e.shielded ? "sub" : "text");
-        sparksAt(boss.x, boss.y, 16, [bossFight.boss().color, text, main], 550);
+        hitBurst(boss.x, boss.y, 16);
         if (Math.random() < 0.1) {
-          hype(pick(HYPE) ?? "W", pick(PULSE_COLORS) ?? main, 2.2);
+          hype(pick(HYPE) ?? "W", pick(palette()) ?? main, 2.2);
         }
         const caret = mainCaretPosition();
         const combo = bossFight.combo();
@@ -542,7 +639,7 @@ function BossFightHud(): JSXElement {
           let sparks = 3;
           if (combo >= 30) sparks = 6;
           else if (combo >= 10 || inFever) sparks = 4;
-          sparksAt(cx, cy, sparks * 2, PULSE_COLORS);
+          sparksAt(cx, cy, sparks * 2, palette());
           if (combo >= 30) {
             // flames: they rise instead of falling
             particles?.burst(cx, cy, {
@@ -592,7 +689,7 @@ function BossFightHud(): JSXElement {
         sfx.crit();
         flashBoss();
         float(`CRIT ${e.damage}`, "main", true, 20);
-        hype(pick(HYPE) ?? "W", pick(PULSE_COLORS) ?? main);
+        hype(pick(HYPE) ?? "W", pick(palette()) ?? main);
         sparksAt(boss.x, boss.y, 60, [main, text, bossFight.boss().color], 800);
         shakeScreen(12, 260);
         punch(1.025);
@@ -621,6 +718,21 @@ function BossFightHud(): JSXElement {
         }
         if (Math.random() < 0.3) say(bossFight.boss().lines.typo);
         break;
+      case "jackpot": {
+        sfx.power("gold");
+        float(`+${e.amount}`, "main", true, 30);
+        particles?.burst(boss.x, boss.y, {
+          count: 24,
+          colors: ["#e8b84a", "#f3d27a"],
+          speed: 650,
+          shape: "coin",
+          size: 6,
+          life: 1,
+          angle: -Math.PI / 2,
+          spread: Math.PI,
+        });
+        break;
+      }
       case "insured":
         sfx.block(false);
         float(`combo saved (${e.combo})`, "main", true, 10);
@@ -693,9 +805,13 @@ function BossFightHud(): JSXElement {
           {
             title: `-${e.damage} HP`,
             sub:
-              e.healed > 0
-                ? `${bossFight.name()} healed ${e.healed}`
-                : "should've blocked that",
+              e.drained > 0
+                ? `stole ${Math.round(e.drained)}% overdrive, healed ${e.healed}`
+                : e.healed > 0
+                  ? `${bossFight.name()} healed ${e.healed}`
+                  : e.boss.gimmick === "jam"
+                    ? "your combo damage is jammed"
+                    : "should've blocked that",
             tone: "error",
             ms: 900,
           },
@@ -703,6 +819,7 @@ function BossFightHud(): JSXElement {
         );
         if (e.boss.chaos === "quake") bodyFlag("data-gt-quake", 2200);
         if (e.boss.chaos === "dizzy") bodyFlag("data-gt-dizzy", 3000);
+        if (e.boss.chaos === "bsod") bodyFlag("data-gt-bsod", 2500);
         break;
       case "shieldBreak":
         sfx.shieldBreak();
@@ -786,7 +903,7 @@ function BossFightHud(): JSXElement {
         showBanner(
           {
             title: "SECOND WIND",
-            sub: "back up at 40 hp",
+            sub: "back up at 25 hp",
             tone: "main",
             ms: 1500,
           },
@@ -836,7 +953,7 @@ function BossFightHud(): JSXElement {
         showBanner(
           {
             title: `${e.boss.name} defeated`,
-            sub: `+${e.bonus} score, +20 hp`,
+            sub: `+${e.bonus} score, +8 hp`,
             tone: "main",
             ms: 1700,
           },
@@ -855,6 +972,7 @@ function BossFightHud(): JSXElement {
         hype(pick(HYPE) ?? "GG", text);
         break;
       case "spawn":
+        changeVibe();
         pendingSpawn = true;
         saidHurt = false;
         clearTimeout(spawnTimeout);
@@ -927,6 +1045,7 @@ function BossFightHud(): JSXElement {
         say(bossFight.boss().lines.hurt, true);
         break;
       case "mutator":
+        changeVibe();
         showBanner(
           {
             title: e.mutator.name,
@@ -999,12 +1118,9 @@ function BossFightHud(): JSXElement {
     if (bgCanvasRef) background = new BackgroundFx(bgCanvasRef);
     unsubscribeBeat = onBeat(({ intensity, downbeat }) => {
       if (!bossFight.started() || !isTestActive()) return;
-      const base = [0.1, 0.14, 0.2, 0.28][intensity] ?? 0.1;
-      const color =
-        intensity >= 2
-          ? (PULSE_COLORS[pulseIndex++ % PULSE_COLORS.length] as string)
-          : cssVar("--main-color", "#7fb069");
-      colorPulse(color, base * (downbeat ? 1.6 : 1));
+      const base = [0.08, 0.11, 0.15, 0.2][intensity] ?? 0.08;
+      colorPulse(paletteColor(), base * (downbeat ? 1.6 : 1));
+      background?.ring();
       punch(downbeat ? 1.025 : 1.012, 150);
       shakeScreen(downbeat ? 10 : 4, 130);
     });
@@ -1300,6 +1416,18 @@ function BossFightHud(): JSXElement {
               {secondsLeft(bossFight.mutatorUntil())}s
             </span>
           )}
+        </Show>
+        <span
+          class="rounded px-2 py-0.5 text-bg"
+          style={{ background: vibe().colors[0] }}
+        >
+          <i class="fas fa-fw fa-palette"></i> {vibe().name}
+        </span>
+        <Show when={bossFight.jamUntil() > now()}>
+          <span class="rounded bg-error px-2 py-0.5 text-bg">
+            <i class="fas fa-fw fa-ban"></i> JAMMED{" "}
+            {secondsLeft(bossFight.jamUntil())}s
+          </span>
         </Show>
         <Show when={bossFight.killStreak() >= 2}>
           <span class="rounded bg-error px-2 py-0.5 text-bg">
@@ -1646,11 +1774,19 @@ function HypeWord(props: { hype: Hype }): JSXElement {
   let ref: HTMLDivElement | undefined;
   onMount(() => {
     const r = props.hype.rotate;
+    const enter = [
+      `translate(-50%, -50%) rotate(${r}deg) scale(0.2)`,
+      `translate(-50%, -50%) rotate(${r}deg) scale(3)`,
+      `translate(-160%, -50%) rotate(${r}deg) scale(1)`,
+      `translate(-50%, -50%) rotate(${r - 360}deg) scale(0.4)`,
+      `translate(-50%, -260%) rotate(${r}deg) scale(1)`,
+      `translate(-50%, -50%) rotate(${r}deg) scale(1, 0)`,
+    ][props.hype.variant];
     animate(
       ref,
       [
         {
-          transform: `translate(-50%, -50%) rotate(${r}deg) scale(0.2)`,
+          transform: enter,
           opacity: 0,
         },
         {

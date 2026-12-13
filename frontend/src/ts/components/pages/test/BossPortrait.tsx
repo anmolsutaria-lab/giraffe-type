@@ -97,6 +97,75 @@ export function BossPortrait(props: {
           A
         </text>
       </Show>
+      <Show when={props.boss.shape === "bubble"}>
+        {/* speech bubble with a tail */}
+        <path
+          d="M 14 16 H 86 Q 96 16 96 26 V 70 Q 96 80 86 80 H 42 L 22 96 L 26 80 H 14 Q 4 80 4 70 V 26 Q 4 16 14 16 Z"
+          fill={body()}
+          style={{
+            stroke: dark(),
+            "stroke-width": "4",
+            "stroke-linejoin": "round",
+          }}
+        ></path>
+        <rect
+          x="18"
+          y="22"
+          width="40"
+          height="7"
+          rx="3.5"
+          fill={light()}
+        ></rect>
+      </Show>
+      <Show when={props.boss.shape === "triad"}>
+        {/* ctrl, alt, del: three keycaps stacked */}
+        <rect x="2" y="56" width="30" height="34" rx="7" fill={dark()}></rect>
+        <rect x="5" y="57" width="24" height="26" rx="5" fill={light()}></rect>
+        <rect x="68" y="56" width="30" height="34" rx="7" fill={dark()}></rect>
+        <rect x="71" y="57" width="24" height="26" rx="5" fill={light()}></rect>
+        <rect x="18" y="14" width="64" height="74" rx="12" fill={dark()}></rect>
+        <rect x="23" y="16" width="54" height="62" rx="9" fill={body()}></rect>
+        <text
+          x="50"
+          y="30"
+          fill={dark()}
+          style={{
+            "text-anchor": "middle",
+            "font-size": "9px",
+            "font-weight": "bold",
+          }}
+        >
+          DEL
+        </text>
+      </Show>
+      <Show when={props.boss.shape === "monitor"}>
+        {/* a monitor on a stand */}
+        <rect x="40" y="82" width="20" height="10" fill={dark()}></rect>
+        <rect x="26" y="90" width="48" height="7" rx="3" fill={dark()}></rect>
+        <rect x="4" y="10" width="92" height="74" rx="8" fill={dark()}></rect>
+        <rect x="10" y="15" width="80" height="62" rx="4" fill={body()}></rect>
+        <text
+          x="16"
+          y="30"
+          fill="#f4f1e8"
+          style={{ "font-size": "13px", "font-weight": "bold" }}
+        >
+          :(
+        </text>
+      </Show>
+      <Show when={props.boss.shape === "spacebar"}>
+        {/* one very wide key */}
+        <rect x="0" y="30" width="100" height="56" rx="14" fill={dark()}></rect>
+        <rect x="4" y="31" width="92" height="46" rx="11" fill={body()}></rect>
+        <rect
+          x="12"
+          y="35"
+          width="76"
+          height="7"
+          rx="3.5"
+          fill={light()}
+        ></rect>
+      </Show>
       <Show when={props.boss.shape === "spike"}>
         <polygon
           points="50,2 60,24 84,10 76,36 98,46 78,58 90,84 64,76 54,98 44,76 16,88 24,62 2,52 22,40 10,14 38,24"
