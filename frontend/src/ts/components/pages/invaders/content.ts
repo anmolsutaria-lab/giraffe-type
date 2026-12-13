@@ -13,6 +13,13 @@ export type Shape =
   | "cross";
 
 export type EnemyKind =
+  | "teleporter"
+  | "hive"
+  | "orbiter"
+  | "charger"
+  | "leech"
+  | "capital"
+  | "minelayer"
   | "drone"
   | "scout"
   | "tank"
@@ -45,14 +52,105 @@ export type EnemyDef = {
 };
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
+  teleporter: {
+    name: "blinker",
+    text: "teleports somewhere else every few seconds",
+    color: "#9fd8ff",
+    shape: "diamond",
+    size: 15,
+    speed: 40,
+    len: [5, 7],
+    score: 260,
+    coins: 5,
+    from: 3,
+    weight: 8,
+  },
+  hive: {
+    name: "hive",
+    text: "keeps spawning tiny scouts",
+    color: "#e0c44f",
+    shape: "hexagon",
+    size: 24,
+    speed: 18,
+    len: [8, 11],
+    score: 400,
+    coins: 8,
+    from: 4,
+    weight: 6,
+  },
+  orbiter: {
+    name: "orbiter",
+    text: "circles around while it falls",
+    color: "#ff9ad5",
+    shape: "star",
+    size: 14,
+    speed: 42,
+    len: [5, 7],
+    score: 220,
+    coins: 4,
+    from: 2,
+    weight: 9,
+  },
+  charger: {
+    name: "charger",
+    text: "starts slow, keeps speeding up",
+    color: "#ff7043",
+    shape: "triangle",
+    size: 16,
+    speed: 20,
+    len: [6, 8],
+    score: 260,
+    coins: 5,
+    from: 3,
+    weight: 8,
+  },
+  leech: {
+    name: "leech",
+    text: "latches onto your ship and drains your combo until you kill it",
+    color: "#a0e070",
+    shape: "circle",
+    size: 13,
+    speed: 70,
+    len: [5, 7],
+    score: 300,
+    coins: 6,
+    from: 5,
+    weight: 5,
+  },
+  capital: {
+    name: "capital ship",
+    text: "huge. three long words of armor",
+    color: "#8aa0b8",
+    shape: "square",
+    size: 34,
+    speed: 12,
+    len: [10, 14],
+    score: 900,
+    coins: 18,
+    from: 6,
+    weight: 3,
+  },
+  minelayer: {
+    name: "minelayer",
+    text: "leaves floating letter mines behind it",
+    color: "#e06b8a",
+    shape: "ufo",
+    size: 20,
+    speed: 26,
+    len: [7, 9],
+    score: 320,
+    coins: 6,
+    from: 4,
+    weight: 6,
+  },
   drone: {
     name: "drone",
     text: "the basic grunt",
     color: "#7fb069",
     shape: "circle",
     size: 16,
-    speed: 34,
-    len: [4, 6],
+    speed: 46,
+    len: [5, 8],
     score: 100,
     coins: 2,
     from: 1,
@@ -64,8 +162,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#5fd4ff",
     shape: "triangle",
     size: 12,
-    speed: 62,
-    len: [2, 4],
+    speed: 80,
+    len: [3, 5],
     score: 120,
     coins: 2,
     from: 1,
@@ -77,8 +175,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#c9a55a",
     shape: "square",
     size: 26,
-    speed: 18,
-    len: [8, 13],
+    speed: 26,
+    len: [9, 14],
     score: 300,
     coins: 6,
     from: 2,
@@ -90,8 +188,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#e083d6",
     shape: "diamond",
     size: 20,
-    speed: 28,
-    len: [5, 7],
+    speed: 38,
+    len: [6, 8],
     score: 200,
     coins: 4,
     from: 2,
@@ -103,8 +201,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#7f9fff",
     shape: "hexagon",
     size: 22,
-    speed: 24,
-    len: [4, 6],
+    speed: 32,
+    len: [5, 7],
     score: 260,
     coins: 5,
     from: 3,
@@ -116,8 +214,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#ff5a4f",
     shape: "triangle",
     size: 15,
-    speed: 30,
-    len: [4, 6],
+    speed: 40,
+    len: [5, 7],
     score: 220,
     coins: 4,
     from: 3,
@@ -129,8 +227,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#c6f25f",
     shape: "star",
     size: 15,
-    speed: 36,
-    len: [4, 6],
+    speed: 48,
+    len: [5, 7],
     score: 160,
     coins: 3,
     from: 2,
@@ -142,8 +240,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#ff9a2e",
     shape: "ufo",
     size: 24,
-    speed: 16,
-    len: [6, 8],
+    speed: 22,
+    len: [7, 9],
     score: 280,
     coins: 6,
     from: 4,
@@ -155,8 +253,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#b98cff",
     shape: "circle",
     size: 16,
-    speed: 30,
-    len: [5, 7],
+    speed: 40,
+    len: [6, 8],
     score: 240,
     coins: 4,
     from: 4,
@@ -168,8 +266,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#ff7eb6",
     shape: "cross",
     size: 17,
-    speed: 26,
-    len: [5, 7],
+    speed: 36,
+    len: [6, 8],
     score: 240,
     coins: 4,
     from: 5,
@@ -207,8 +305,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#7fe0a8",
     shape: "cross",
     size: 18,
-    speed: 22,
-    len: [5, 7],
+    speed: 30,
+    len: [6, 8],
     score: 260,
     coins: 5,
     from: 6,
@@ -220,8 +318,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     color: "#e0e0e0",
     shape: "diamond",
     size: 16,
-    speed: 40,
-    len: [6, 8],
+    speed: 54,
+    len: [7, 9],
     score: 300,
     coins: 6,
     from: 5,
@@ -229,7 +327,15 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
 };
 
-export type BossId = "mothership" | "hydra" | "core" | "glitch";
+export type BossId =
+  | "mothership"
+  | "hydra"
+  | "core"
+  | "glitch"
+  | "worm"
+  | "carrier"
+  | "twins"
+  | "typewriter";
 
 export type BossDef = {
   id: BossId;
@@ -278,6 +384,147 @@ export const BOSSES: BossDef[] = [
     parts: 5,
     len: [5, 8],
     lines: ["01101000 01101001", "s̷t̶a̴t̸i̵c̶", "where am i now"],
+  },
+  {
+    id: "worm",
+    name: "THE WORM",
+    text: "a giant snake of words. it speeds up as it shrinks",
+    color: "#c6f25f",
+    parts: 8,
+    len: [4, 6],
+    lines: ["slither", "i'm coming down", "crunch time"],
+  },
+  {
+    id: "carrier",
+    name: "THE CARRIER",
+    text: "launches kamikaze squadrons non stop",
+    color: "#8aa0b8",
+    parts: 4,
+    len: [9, 12],
+    lines: ["squadron, go", "scramble the fighters", "all wings attack"],
+  },
+  {
+    id: "twins",
+    name: "THE TWINS",
+    text: "two bosses. kill one side and the other goes berserk",
+    color: "#ff7eb6",
+    parts: 6,
+    len: [6, 8],
+    lines: ["we share one brain", "you'll never get us both", "BROTHER!"],
+  },
+  {
+    id: "typewriter",
+    name: "THE TYPEWRITER",
+    text: "machine-guns letter bullets at you. shoot them down",
+    color: "#e0e0e0",
+    parts: 4,
+    len: [9, 12],
+    lines: ["clack clack clack", "how fast are you really", "ding!"],
+  },
+];
+
+export type EliteId = "armored" | "swift" | "regen" | "volatile" | "giant";
+
+export const ELITES: Record<
+  EliteId,
+  { name: string; text: string; color: string }
+> = {
+  armored: {
+    name: "ARMORED",
+    text: "an extra word of armor",
+    color: "#9fb8ff",
+  },
+  swift: { name: "SWIFT", text: "60% faster", color: "#5fd4ff" },
+  regen: {
+    name: "REGEN",
+    text: "grows letters back if you leave it alone",
+    color: "#7fe0a8",
+  },
+  volatile: {
+    name: "VOLATILE",
+    text: "bursts into letter bullets when it dies",
+    color: "#ff6a3d",
+  },
+  giant: { name: "GIANT", text: "huge, with a long word", color: "#f2c84b" },
+};
+
+export type EventId =
+  | "asteroids"
+  | "reinforcements"
+  | "emp"
+  | "flare"
+  | "blackhole"
+  | "convoy"
+  | "supplydrop"
+  | "letterstorm"
+  | "elitesquad"
+  | "warp";
+
+export const EVENTS: {
+  id: EventId;
+  name: string;
+  text: string;
+  good: boolean;
+}[] = [
+  {
+    id: "asteroids",
+    name: "ASTEROID FIELD",
+    text: "rocks with words drifting through",
+    good: false,
+  },
+  {
+    id: "reinforcements",
+    name: "REINFORCEMENTS",
+    text: "a squad just warped in",
+    good: false,
+  },
+  {
+    id: "emp",
+    name: "EMP",
+    text: "every word on screen just scrambled",
+    good: false,
+  },
+  {
+    id: "flare",
+    name: "SOLAR FLARE",
+    text: "you're blind for a second",
+    good: false,
+  },
+  {
+    id: "blackhole",
+    name: "BLACK HOLE",
+    text: "it pulls everything in and speeds it up",
+    good: false,
+  },
+  {
+    id: "convoy",
+    name: "GOLD CONVOY",
+    text: "a line of gold ships. cash in",
+    good: true,
+  },
+  {
+    id: "supplydrop",
+    name: "SUPPLY DROP",
+    text: "crates with pickups falling",
+    good: true,
+  },
+  {
+    id: "letterstorm",
+    name: "LETTER STORM",
+    text: "letter bullets from every direction",
+    good: false,
+  },
+  {
+    id: "elitesquad",
+    name: "ELITE SQUAD",
+    text: "three elites at once",
+    good: false,
+  },
+  {
+    id: "warp",
+    name: "WARP SPEED",
+    text: "everything moves 2x for 5s, points 2x too",
+    good: false,
   },
 ];
 
@@ -354,6 +601,15 @@ export const PICKUPS: Record<
 };
 
 export type UpgradeId =
+  | "heatsink"
+  | "shredder"
+  | "secondchance"
+  | "greed"
+  | "timewarp"
+  | "bigbombs"
+  | "sharpshooter"
+  | "shieldregen"
+  | "reroll"
   | "spread"
   | "crit"
   | "slow"
@@ -380,6 +636,62 @@ export type UpgradeDef = {
 };
 
 export const UPGRADES: UpgradeDef[] = [
+  {
+    id: "heatsink",
+    name: "Heat Sink",
+    text: "your gun overheats 40% slower",
+    cost: 40,
+    max: 2,
+  },
+  {
+    id: "shredder",
+    name: "Bullet Shredder",
+    text: "every 3s it shoots down the closest letter bullet",
+    cost: 55,
+    max: 2,
+  },
+  {
+    id: "secondchance",
+    name: "Second Chance",
+    text: "once per run: survive a killing hit with 1 heart",
+    cost: 90,
+    max: 1,
+  },
+  {
+    id: "greed",
+    name: "Greed",
+    text: "+1 coin for every kill",
+    cost: 35,
+    max: 3,
+  },
+  {
+    id: "timewarp",
+    name: "Time Warp",
+    text: "losing a heart slows time for 3s",
+    cost: 45,
+    max: 1,
+  },
+  {
+    id: "bigbombs",
+    name: "Big Bombs",
+    text: "bombs also freeze everything for 3s",
+    cost: 50,
+    max: 1,
+  },
+  {
+    id: "sharpshooter",
+    name: "Sharpshooter",
+    text: "kills with no miss in the word pay +50%",
+    cost: 40,
+    max: 2,
+  },
+  {
+    id: "shieldregen",
+    name: "Shield Regen",
+    text: "a free shield every 2 waves",
+    cost: 60,
+    max: 1,
+  },
   {
     id: "spread",
     name: "Spread Shot",
@@ -495,6 +807,14 @@ export const UPGRADES: UpgradeDef[] = [
 ];
 
 export type WaveMutatorId =
+  | "letterrain"
+  | "elites"
+  | "teleport"
+  | "invisible"
+  | "shortfuse"
+  | "minefield"
+  | "capital"
+  | "hives"
   | "swarm"
   | "heavy"
   | "kamikaze"
@@ -545,6 +865,26 @@ export const WAVE_MUTATORS: {
     name: "BLACKOUT",
     text: "lights off. only the close ones glow",
   },
+  {
+    id: "letterrain",
+    name: "LETTER RAIN",
+    text: "letter bullets pour down all wave",
+  },
+  { id: "elites", name: "ELITE WAVE", text: "every enemy is an elite" },
+  { id: "teleport", name: "BLINK STORM", text: "everything teleports" },
+  {
+    id: "invisible",
+    name: "CLOAKED",
+    text: "the ships are invisible. only their words show",
+  },
+  {
+    id: "shortfuse",
+    name: "SHORT FUSE",
+    text: "enemies speed up as they get close",
+  },
+  { id: "minefield", name: "MINEFIELD", text: "letter mines everywhere" },
+  { id: "capital", name: "CAPITAL FLEET", text: "capital ships lead the wave" },
+  { id: "hives", name: "HIVE MIND", text: "hives everywhere" },
 ];
 
 export const COMBO_TIERS: { at: number; name: string }[] = [

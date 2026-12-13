@@ -90,6 +90,16 @@ export function InvadersPage(): JSXElement {
   const [hypes, setHypes] = createSignal<Hype[]>([]);
   const [banner, setBanner] = createSignal<Banner | null>(null);
   const [vibe, setVibe] = createSignal<Vibe>(nextVibe(undefined));
+  const [feed, setFeed] = createSignal<
+    { id: number; text: string; color: string }[]
+  >([]);
+  const addFeed = (text: string, color: string): void => {
+    const fid = ++id;
+    setFeed((f) => [...f.slice(-5), { id: fid, text, color }]);
+    timeouts.push(
+      setTimeout(() => setFeed((f) => f.filter((x) => x.id !== fid)), 3500),
+    );
+  };
   let id = 0;
   let shoutTimeout: ReturnType<typeof setTimeout> | undefined;
   let bannerTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -161,10 +171,24 @@ export function InvadersPage(): JSXElement {
       case "hit":
         sfx.hit(Math.min(e.combo, 40));
         pulse(pick(palette()) ?? main, 0.03);
-        if (Math.random() < 0.05) hype(pick(HYPE) ?? "W");
+        if (Math.random() < 0.07) hype(pick(HYPE) ?? "W");
         break;
       case "miss":
         sfx.typo();
+        shakeBox(3, 120);
+        break;
+      case "jam":
+        sfx.alarm();
+        shout("OVERHEATED", error, 4);
+        pulse(error, 0.4);
+        break;
+      case "snipe":
+        sfx.crit();
+        if (Math.random() < 0.3) {
+          hype(
+            pick(["SNIPED", "INTERCEPTED", "DENIED", "NOT TODAY"]) ?? "SNIPED",
+          );
+        }
         break;
       case "kill":
         if (e.kind === "boss") sfx.shieldBreak();
@@ -172,6 +196,14 @@ export function InvadersPage(): JSXElement {
         pulse(pick(palette()) ?? main, 0.12);
         shakeBox(e.kind === "tank" || e.kind === "boss" ? 10 : 4, 200);
         if (e.kind === "gold") shout("JACKPOT", "#f2c84b", 4);
+        if (e.elite) {
+          shout(`${e.name.toUpperCase()} DOWN`, pick(palette()) ?? main, 3.5);
+          pulse("#ffffff", 0.25);
+        }
+        addFeed(
+          `${e.name} +${Math.round(e.points)}`,
+          e.elite ? "#f2c84b" : "var(--text-color)",
+        );
         break;
       case "streak":
         sfx.streak(4);
@@ -201,6 +233,44 @@ export function InvadersPage(): JSXElement {
         pulse(error, 0.6);
         shakeBox(18, 450);
         shout(e.hearts <= 1 ? "LAST HEART" : "HULL BREACH", error, 4.5);
+        break;
+      case "secondChance":
+        sfx.revive();
+        showBanner(
+          "SECOND CHANCE",
+          "back from the dead with 1 heart",
+          main,
+          1800,
+        );
+        pulse(main, 0.8);
+        break;
+      case "event":
+        if (e.good) sfx.pickup();
+        else sfx.siren();
+        showBanner(e.name, e.text, e.good ? main : error, 1600);
+        pulse(e.good ? "#f2c84b" : error, 0.45);
+        shakeBox(10, 300);
+        changeVibe();
+        break;
+      case "elite":
+        hype(`${e.name} ELITE`, "#f2c84b");
+        break;
+      case "reroll":
+        sfx.tick();
+        hype("REROLLED", "#f2b63a");
+        break;
+      case "berserk":
+        sfx.rage();
+        shout("BERSERK", error, 5);
+        pulse(error, 0.6);
+        break;
+      case "leech":
+        sfx.bite();
+        shout("LEECH ON YOU", "#a0e070", 3.5);
+        break;
+      case "danger":
+        sfx.heartbeat();
+        pulse(error, 0.25);
         break;
       case "shieldHit":
         sfx.shieldBlock();
@@ -240,9 +310,11 @@ export function InvadersPage(): JSXElement {
         } else {
           showBanner(
             `WAVE ${e.wave}`,
-            e.mutator ? `${e.mutator.name}: ${e.mutator.text}` : "get ready",
+            e.mutators.length > 0
+              ? e.mutators.map((m) => `${m.name}: ${m.text}`).join(" + ")
+              : "get ready",
             main,
-            2000,
+            2400,
           );
         }
         break;
@@ -431,9 +503,7 @@ export function InvadersPage(): JSXElement {
             </span>
           </div>
           <div class="grid">
-            <span class="text-xs text-sub">
-              combo x{game?.comboMult() ?? 1}
-            </span>
+            <span class="text-xs text-sub">combo x{snap()?.mult ?? 1}</span>
             <span
               class={cn(
                 "text-2xl tabular-nums",
@@ -463,6 +533,27 @@ export function InvadersPage(): JSXElement {
                     : "bg-text/60",
                 )}
                 style={{ width: `${snap()?.overdrive ?? 0}%` }}
+              ></div>
+            </div>
+          </div>
+          <div class="grid min-w-28 gap-1">
+            <span
+              class={cn("text-xs", snap()?.jammed ? "text-error" : "text-sub")}
+            >
+              <i class="fas fa-fw fa-thermometer-half"></i>{" "}
+              {snap()?.jammed ? "JAMMED" : "gun heat"}
+            </span>
+            <div class="h-2 overflow-hidden rounded bg-bg">
+              <div
+                class={cn(
+                  "h-full",
+                  (snap()?.heat ?? 0) > 66 || snap()?.jammed
+                    ? "bg-error"
+                    : "bg-text/50",
+                )}
+                style={{
+                  width: `${snap()?.jammed ? 100 : (snap()?.heat ?? 0)}%`,
+                }}
               ></div>
             </div>
           </div>
@@ -502,12 +593,32 @@ export function InvadersPage(): JSXElement {
             >
               <i class="fas fa-fw fa-palette"></i> {vibe().name}
             </span>
-            <Show when={snap()?.mutator}>
+            <For each={snap()?.mutators ?? []}>
               {(m) => (
                 <span class="rounded bg-text px-2 py-0.5 text-bg">
-                  <i class="fas fa-fw fa-dice"></i> {m()}
+                  <i class="fas fa-fw fa-dice"></i> {m}
                 </span>
               )}
+            </For>
+            <Show when={snap()?.event}>
+              {(ev) => (
+                <span class="rounded bg-error px-2 py-0.5 text-bg">
+                  <i class="fas fa-fw fa-exclamation-triangle"></i> {ev()}
+                </span>
+              )}
+            </Show>
+            <Show when={(snap()?.warp ?? 0) > 0}>
+              <span class="rounded bg-main px-2 py-0.5 text-bg">
+                WARP {Math.ceil(snap()?.warp ?? 0)}s
+              </span>
+            </Show>
+            <Show when={snap()?.leeched}>
+              <span
+                class="rounded px-2 py-0.5 text-bg"
+                style={{ background: "#a0e070" }}
+              >
+                LEECHED: kill it
+              </span>
             </Show>
             <Show when={snap()?.boss}>
               {(b) => (
@@ -619,6 +730,8 @@ export function InvadersPage(): JSXElement {
                 <span>space: overdrive laser when full</span>
                 <span>backspace: drop your target</span>
                 <span>tab: pause</span>
+                <span>one-letter bullets: type them to shoot them down</span>
+                <span>missing heats your gun. too hot and it jams</span>
               </div>
             </Overlay>
           </Show>
@@ -657,8 +770,15 @@ export function InvadersPage(): JSXElement {
                     )}
                   </For>
                 </div>
-                <div class="justify-self-center">
+                <div class="flex items-center justify-center gap-6">
                   <TypeWord word="next" buffer={snap()?.buffer ?? ""} big />
+                  <span class="grid justify-items-center text-xs text-sub">
+                    <TypeWord
+                      word={snap()?.rerollWord ?? "reroll"}
+                      buffer={snap()?.buffer ?? ""}
+                    />
+                    new upgrades for {snap()?.rerollCost ?? 0} coins
+                  </span>
                 </div>
               </div>
             </div>
@@ -681,6 +801,18 @@ export function InvadersPage(): JSXElement {
             </Overlay>
           </Show>
 
+          <div class="pointer-events-none absolute top-3 right-3 z-10 grid justify-items-end gap-1 text-xs">
+            <For each={feed()}>
+              {(f) => (
+                <span
+                  class="gt-inv-pop rounded bg-bg/70 px-2 py-0.5"
+                  style={{ color: f.color }}
+                >
+                  {f.text}
+                </span>
+              )}
+            </For>
+          </div>
           <For each={hypes()}>
             {(h) => (
               <div
