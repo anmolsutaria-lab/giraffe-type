@@ -38,11 +38,22 @@ export const GAMEMODES: Gamemode[] = [
   },
   {
     id: "landmines",
-    status: "soon",
+    status: "playable",
+    funbox: "landmines",
     title: "landmines",
-    tagline: "some words are armed.",
+    tagline: "some words are armed. watch your step.",
     icon: "fa-bomb",
-    rules: ["one typo on a marked word ends the run"],
+    rules: [
+      "words ahead get armed. one typo on a mine word and it blows: you lose a life. you start with 3",
+      "type a mine word clean to defuse it for points. defuses chain, and clean words build a streak up to 5x",
+      "6 kinds of mines: plain, fuse (finish the word before the timer), nuke (2 lives), cluster (3 in a row, one slip sets off the pack), mystery and gold",
+      "pickup words in dashed boxes: shield, defuse kit, metal detector, extra life, 2x score. type them clean to grab them",
+      "the radar in the HUD shows the next 11 words, so you can see what's coming",
+      "every 25 words you hit a new zone with its own rules: minesweeper numbers, fog, all fuses, nukes, cluster packs, buried mines, the gauntlet, the vault",
+      "hazards hit every ~10s: carpet bombing, sappers, airstrikes, mine shuffles, blackouts, earthquakes. sometimes it's golden hour or a supply drop",
+      "blasts throw shrapnel that arms the next words. every minute the field gets denser and the fuses shorter",
+      "runs are endless: lose your last life and it's over. chase the high score",
+    ],
   },
   {
     id: "crumble",
@@ -65,6 +76,16 @@ export const GAMEMODES: Gamemode[] = [
 export const GAMEMODE_FUNBOXES: ReadonlySet<FunboxName> = new Set(
   GAMEMODES.flatMap((it) => (it.status === "playable" ? [it.funbox] : [])),
 );
+
+/** game mode funboxes with endless runs: never repeated, never timed out */
+const ENDLESS_FUNBOXES: ReadonlySet<string> = new Set([
+  "boss_fight",
+  "landmines",
+]);
+
+export function isEndlessRun(funboxes: readonly string[]): boolean {
+  return funboxes.some((it) => ENDLESS_FUNBOXES.has(it));
+}
 
 export function isGamemodeFunbox(name: FunboxName): boolean {
   return GAMEMODE_FUNBOXES.has(name);

@@ -29,6 +29,7 @@ export function setMuted(value: boolean): void {
 
 let ctx: AudioContext | undefined;
 let master: GainNode | undefined;
+let muffler: BiquadFilterNode | undefined;
 let noiseBuffer: AudioBuffer | undefined;
 
 function audio(): { ctx: AudioContext; out: GainNode } | undefined {
@@ -38,7 +39,11 @@ function audio(): { ctx: AudioContext; out: GainNode } | undefined {
       ctx = new AudioContext();
       master = ctx.createGain();
       master.gain.value = 0.35;
-      master.connect(ctx.destination);
+      // everything runs through a lowpass so explosions can muffle the world
+      muffler = ctx.createBiquadFilter();
+      muffler.type = "lowpass";
+      muffler.frequency.value = 20000;
+      master.connect(muffler).connect(ctx.destination);
     }
     if (ctx.state === "suspended") void ctx.resume();
     return master ? { ctx, out: master } : undefined;
@@ -113,6 +118,16 @@ function noise({
   src.connect(filter).connect(gain).connect(a.out);
   src.start(t);
   src.stop(t + dur + 0.02);
+}
+
+/** shell shock: everything goes underwater, then slowly comes back */
+export function muffle(seconds: number): void {
+  const a = audio();
+  if (!a || !muffler) return;
+  const t = a.ctx.currentTime;
+  muffler.frequency.cancelScheduledValues(t);
+  muffler.frequency.setValueAtTime(320, t);
+  muffler.frequency.exponentialRampToValueAtTime(20000, t + seconds);
 }
 
 const PENTATONIC = [0, 2, 4, 7, 9];
@@ -285,6 +300,72 @@ export const sfx = {
   },
   bite(): void {
     tone(160, { dur: 0.08, type: "square", vol: 0.06, slideTo: 110 });
+  },
+  boom(): void {
+    noise({ dur: 1.1, vol: 0.9, freq: 900 });
+    noise({ dur: 0.35, vol: 0.5, freq: 4000, filterType: "bandpass" });
+    tone(110, { dur: 0.7, type: "sine", vol: 0.6, slideTo: 28 });
+    tone(55, { dur: 0.9, type: "square", vol: 0.12, slideTo: 25 });
+  },
+  nuke(): void {
+    noise({ dur: 2.6, vol: 1, freq: 600 });
+    tone(80, { dur: 2.2, type: "sine", vol: 0.7, slideTo: 20 });
+    tone(40, { dur: 2.4, type: "sawtooth", vol: 0.15, slideTo: 18 });
+    noise({
+      dur: 1.4,
+      vol: 0.4,
+      freq: 3000,
+      delay: 0.3,
+      filterType: "bandpass",
+    });
+  },
+  ring(): void {
+    tone(3700, { dur: 2.2, type: "sine", vol: 0.025 });
+  },
+  snip(): void {
+    noise({ dur: 0.05, vol: 0.3, freq: 6000, filterType: "highpass" });
+    tone(1600, { dur: 0.05, type: "square", vol: 0.06, delay: 0.04 });
+    tone(2400, { dur: 0.12, type: "triangle", vol: 0.08, delay: 0.07 });
+  },
+  defuseChain(chain: number): void {
+    const f = ladder(Math.min(chain, 14) + 4, 440);
+    tone(f, { dur: 0.1, type: "square", vol: 0.06 });
+    tone(f * 1.5, { dur: 0.14, type: "triangle", vol: 0.08, delay: 0.06 });
+  },
+  fuseTick(urgent: boolean): void {
+    tone(urgent ? 1900 : 1300, { dur: 0.03, type: "square", vol: 0.05 });
+  },
+  armed(): void {
+    tone(1200, { dur: 0.04, type: "square", vol: 0.04 });
+    tone(900, { dur: 0.04, type: "square", vol: 0.04, delay: 0.05 });
+  },
+  siren(): void {
+    tone(600, { dur: 0.45, type: "sawtooth", vol: 0.07, slideTo: 1200 });
+    tone(1200, {
+      dur: 0.45,
+      type: "sawtooth",
+      vol: 0.07,
+      slideTo: 600,
+      delay: 0.45,
+    });
+  },
+  pickup(): void {
+    [988, 1319, 1568, 2093].forEach((f, i) => {
+      tone(f, { dur: 0.08, type: "square", vol: 0.06, delay: i * 0.05 });
+    });
+  },
+  shieldBlock(): void {
+    tone(880, { dur: 0.3, type: "triangle", vol: 0.15, slideTo: 1760 });
+    noise({ dur: 0.25, vol: 0.2, freq: 5000, filterType: "highpass" });
+  },
+  heartbeat(): void {
+    tone(70, { dur: 0.1, type: "sine", vol: 0.35 });
+    tone(62, { dur: 0.12, type: "sine", vol: 0.28, delay: 0.16 });
+  },
+  zone(): void {
+    [392, 523, 659, 784, 1047].forEach((f, i) => {
+      tone(f, { dur: 0.16, type: "sawtooth", vol: 0.05, delay: i * 0.08 });
+    });
   },
   alarm(): void {
     [0, 0.22].forEach((d) => {

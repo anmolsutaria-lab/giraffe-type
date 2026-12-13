@@ -129,6 +129,7 @@ import { getLiveCachedAccuracy } from "./engine/events/live-cache";
 import { resetModifierState } from "../states/modifiers";
 import { nthElementFromArray } from "../utils/arrays";
 import { appendRenderedWord } from "../states/words-render";
+import { isEndlessRun } from "../constants/gamemodes";
 
 let slowTimerNotificationIds: number[] = [];
 
@@ -273,14 +274,13 @@ function requestRestart(options: RestartRequestOptions): void {
   }
 
   let withSameWordset =
-    (options.withSameWordset ?? false) &&
-    !getConfig.funbox.includes("boss_fight");
+    (options.withSameWordset ?? false) && !isEndlessRun(getConfig.funbox);
 
   if (isTestActive()) {
     if (options.isQuickRestart) {
       if (getTestSettings().mode !== "zen") options.event?.preventDefault();
       if (
-        !getTestSettings().funbox.includes("boss_fight") &&
+        !isEndlessRun(getTestSettings().funbox) &&
         !canQuickRestart(
           getTestSettings().mode,
           getTestSettings().words,
@@ -550,10 +550,9 @@ async function init(token: number): Promise<"ok" | "failed" | "superseded"> {
   // the words are generated from the settings as they are now: a settings
   // change from here on supersedes this generation
   takeTestSettings(CustomText.getData());
-  // giraffetype: a boss fight never replays the same words, every run is new
+  // giraffetype: game modes never replay the same words, every run is new
   const withSameWordset =
-    getRestartOptions().withSameWordset &&
-    !getConfig.funbox.includes("boss_fight");
+    getRestartOptions().withSameWordset && !isEndlessRun(getConfig.funbox);
   setIsRepeated(withSameWordset);
   setIsPaceRepeat(getConfig.repeatedPace && withSameWordset);
 

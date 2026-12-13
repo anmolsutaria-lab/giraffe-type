@@ -14,6 +14,7 @@ import {
 } from "./events/live-cache";
 import { getChars } from "@monkeytype/event-log/stats";
 import { getActiveWordIndex, isTestActive, setTimerLiveStats } from "./state";
+import { isEndlessRun } from "../../constants/gamemodes";
 
 export type TimerHandlers = {
   onFinish: () => void;
@@ -262,9 +263,9 @@ function timerStep(now: number, catchingUp: boolean): void {
 
 function checkIfTimerIsSlow(drift: number): void {
   if (!slowTimerFailEnabled) return;
-  // giraffetype: boss fight never saves to a leaderboard, and its effects can
-  // make the timer drift. don't kill the run over it
-  if (getTestSettings().funbox.includes("boss_fight")) return;
+  // giraffetype: game modes never save to a leaderboard, and their effects
+  // can make the timer drift. don't kill the run over it
+  if (isEndlessRun(getTestSettings().funbox)) return;
   if (
     (getTestSettings().mode === "time" &&
       getTestSettings().time < 130 &&

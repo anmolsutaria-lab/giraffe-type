@@ -4,18 +4,21 @@ A personal fork of [Monkeytype](https://github.com/monkeytypegame/monkeytype) (G
 
 ## Game modes
 
-Each mode is a funbox. Turn it on from the funbox menu in settings, or open the command line with `esc` and type "funbox".
+Open the **gamemodes** tab (gamepad icon in the header) and hit play. Each mode runs on a funbox under the hood, hidden from the normal funbox menus. Runs are endless: they end when you die, and Tab restarts with fresh words.
 
-### 1. boss_fight
+### boss fight
 
-- Correct keys hit the boss. Damage scales with your live wpm and your combo multiplier (1x, 1.5x at 15, 2x at 30, 3x at 50).
-- Every 25th key in a row is a crit (5x damage).
-- Typos reset your combo and the boss hits you back (harder each level).
-- Killing a boss heals you 15 hp and spawns a tougher one.
-- 0 hp means the test fails.
-- The result chart shows how many bosses you killed and your max combo.
+Correct keys hit the boss, typos hit you. Combos, fever, blocks and perfect counters, power words, relics, bounties, minion waves, overdrive, 14 mutators, 9 bosses, enrage and heat. Full rules are on the gamemodes page.
 
-Code: `frontend/src/ts/test/engine/funbox/boss-fight.ts` (logic), `frontend/src/ts/components/pages/test/BossFight.tsx` (HUD).
+Code: `frontend/src/ts/test/engine/funbox/boss-fight.ts` (logic), `frontend/src/ts/components/pages/test/BossFight.tsx` (HUD), `frontend/static/funbox/boss_fight.css`.
+
+### landmines
+
+Words ahead get armed. A typo on a mine word blows it up and costs a life (3 to start). Type mine words clean to defuse them for points. 6 mine types, 5 pickups, a radar, 9 zones that change the rules every 25 words, 8 hazards, shrapnel and heat. Full rules are on the gamemodes page.
+
+Code: `frontend/src/ts/test/engine/funbox/landmines.ts` (logic), `frontend/src/ts/components/pages/test/Landmines.tsx` (HUD), `frontend/src/ts/components/pages/test/landmines/minefield.ts` (word marking), `frontend/static/funbox/landmines.css`.
+
+Both modes share the effects in `frontend/src/ts/components/pages/test/boss-fight/` (particles, backgrounds, vibes, sound and music).
 
 ## Theme
 

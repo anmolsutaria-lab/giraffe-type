@@ -15,6 +15,14 @@ import {
   POWER_WORDS,
   RELICS,
 } from "../../../test/engine/funbox/boss-fight";
+import {
+  getLandminesBest,
+  gradeFor as landminesGrade,
+  HAZARDS,
+  MINES,
+  PICKUPS,
+  ZONES,
+} from "../../../test/engine/funbox/landmines";
 import { cn } from "../../../utils/cn";
 import { Button } from "../../common/Button";
 import { H2 } from "../../common/Headers";
@@ -93,6 +101,19 @@ function FeaturedMode(props: { mode: Gamemode }): JSXElement {
           <div class="text-3xl text-text">{props.mode.title}</div>
           <div class="text-sub">{props.mode.tagline}</div>
         </div>
+        <Show when={props.mode.id === "landmines" && getLandminesBest() > 0}>
+          <div class="grid rounded-lg bg-bg px-4 py-2 text-center">
+            <span class="text-xs text-sub">
+              <i class="fas fa-fw fa-trophy"></i> best
+            </span>
+            <span class="text-xl text-main tabular-nums">
+              {getLandminesBest()}{" "}
+              <span class="text-sm text-sub">
+                {landminesGrade(getLandminesBest())}
+              </span>
+            </span>
+          </div>
+        </Show>
         <Show when={props.mode.id === "boss_fight" && getBossFightBest() > 0}>
           <div class="grid rounded-lg bg-bg px-4 py-2 text-center">
             <span class="text-xs text-sub">
@@ -206,6 +227,81 @@ function FeaturedMode(props: { mode: Gamemode }): JSXElement {
           </div>
         </div>
       </Show>
+
+      <Show when={props.mode.id === "landmines"}>
+        <LegendGrid
+          title="mines"
+          items={Object.values(MINES).map((m) => ({
+            label: m.label,
+            text: m.text,
+            color: m.color,
+            icon: m.icon,
+          }))}
+        />
+        <LegendGrid
+          title="pickups"
+          items={Object.values(PICKUPS).map((p) => ({
+            label: p.label,
+            text: p.text,
+            color: p.color,
+            icon: p.icon,
+          }))}
+        />
+        <div class="grid gap-3">
+          <div class="text-sm text-sub">zones (a new one every 25 words)</div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <For each={ZONES}>
+              {(zone) => (
+                <div class="grid gap-1 rounded-lg bg-bg p-3">
+                  <span class="text-text">{zone.name}</span>
+                  <span class="text-xs text-sub">{zone.text}</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+        <div class="grid gap-3">
+          <div class="text-sm text-sub">hazards</div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <For each={HAZARDS}>
+              {(hazard) => (
+                <div class="grid gap-1 rounded-lg bg-bg p-3">
+                  <span class={hazard.good ? "text-main" : "text-error"}>
+                    {hazard.name.toLowerCase()}
+                  </span>
+                  <span class="text-xs text-sub">{hazard.text}</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+      </Show>
     </section>
+  );
+}
+
+function LegendGrid(props: {
+  title: string;
+  items: { label: string; text: string; color: string; icon: string }[];
+}): JSXElement {
+  return (
+    <div class="grid gap-3">
+      <div class="text-sm text-sub">{props.title}</div>
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <For each={props.items}>
+          {(item) => (
+            <div class="grid gap-1 rounded-lg bg-bg p-3">
+              <span
+                class="w-max rounded px-2 text-xs text-bg uppercase"
+                style={{ background: item.color }}
+              >
+                <i class={cn("fas fa-fw", item.icon)}></i> {item.label}
+              </span>
+              <span class="text-sm text-sub">{item.text}</span>
+            </div>
+          )}
+        </For>
+      </div>
+    </div>
   );
 }

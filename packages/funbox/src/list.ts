@@ -483,6 +483,15 @@ const list: Record<FunboxName, FunboxMetadata> = {
     frontendFunctions: ["restart", "getResultContent"],
     name: "boss_fight",
   },
+  landmines: {
+    description:
+      "Some words are armed. A typo on one blows it up. Type them clean to defuse.",
+    canGetPb: false,
+    difficultyLevel: 2,
+    properties: ["hasCssFile"],
+    frontendFunctions: ["restart", "getResultContent"],
+    name: "landmines",
+  },
 };
 
 export function getObject(): Record<FunboxName, FunboxMetadata> {

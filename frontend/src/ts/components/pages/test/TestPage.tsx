@@ -70,6 +70,7 @@ import { CapsWarning } from "./CapsWarning";
 import { CompositionDisplay } from "./CompositionDisplay";
 import { focusWordsEvent } from "./focus-words";
 import { FunboxTimer } from "./FunboxTimer";
+import { Landmines } from "./Landmines";
 import { LiveStatsMini } from "./live-stats/LiveStatsMini";
 import { LiveStatsTextBottom } from "./live-stats/LiveStatsTextBottom";
 import { LiveStatsTextTop } from "./live-stats/LiveStatsTextTop";
@@ -432,6 +433,7 @@ export function TestPage(): JSXElement {
         </div>
         <div>
           <BossFight />
+          <Landmines />
         </div>
         <TestPageWords>
           <WordsInput />

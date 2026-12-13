@@ -8,6 +8,7 @@ import { randomIntFromRange } from "@monkeytype/util/numbers";
 import * as Arrays from "../../../utils/arrays";
 import { save } from "./funbox-memory";
 import { getBossFightResultContent, resetBossFight } from "./boss-fight";
+import { getLandminesResultContent, resetLandmines } from "./landmines";
 import * as TTS from "../tts";
 import {
   showNoticeNotification,
@@ -692,6 +693,14 @@ const list: Partial<Record<FunboxName, FunboxFunctions>> = {
     },
     getResultContent(): string {
       return getBossFightResultContent();
+    },
+  },
+  landmines: {
+    restart(): void {
+      resetLandmines();
+    },
+    getResultContent(): string {
+      return getLandminesResultContent();
     },
   },
 };

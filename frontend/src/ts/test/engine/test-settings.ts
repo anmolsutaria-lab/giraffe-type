@@ -6,6 +6,7 @@ import { getConfig } from "../../config/store";
 import { getCustomTextIndicator } from "../../states/core";
 import { getSelectedQuoteId } from "../../states/test";
 import { canQuickRestart } from "../../utils/quick-restart";
+import { isEndlessRun } from "../../constants/gamemodes";
 
 /**
  * The config keys a test is generated with: the ones flagged
@@ -116,8 +117,8 @@ export function takeTestSettings(customText: CustomTextSettings): void {
 export const isLongTest = createRoot(() =>
   createMemo(
     () =>
-      // giraffetype: boss fight runs are endless by design, tab still restarts
-      !testSettings.funbox.includes("boss_fight") &&
+      // giraffetype: game mode runs are endless by design, tab still restarts
+      !isEndlessRun(testSettings.funbox) &&
       !canQuickRestart(
         testSettings.mode,
         testSettings.words,

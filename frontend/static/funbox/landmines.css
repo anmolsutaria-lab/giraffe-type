@@ -1,0 +1,342 @@
+/* giraffetype landmines: armed words, pickups, craters and hazards */
+
+[data-ui-element="word"][data-gt-mine],
+[data-ui-element="word"][data-gt-num] {
+  position: relative;
+}
+
+/* fixed colors per kind, nothing else recolors them */
+[data-gt-mine="mine"] {
+  --gt-mine: #e0533f;
+}
+[data-gt-mine="fuse"] {
+  --gt-mine: #ff9a2e;
+}
+[data-gt-mine="nuke"] {
+  --gt-mine: #c6f25f;
+}
+[data-gt-mine="cluster"] {
+  --gt-mine: #ff5fa8;
+}
+[data-gt-mine="mystery"] {
+  --gt-mine: #b98cff;
+}
+[data-gt-mine="gold"] {
+  --gt-mine: #f2c84b;
+}
+[data-gt-mine="shield"] {
+  --gt-mine: #5fd4ff;
+}
+[data-gt-mine="kit"] {
+  --gt-mine: #7fe0a8;
+}
+[data-gt-mine="detector"] {
+  --gt-mine: #e0e0e0;
+}
+[data-gt-mine="heart"] {
+  --gt-mine: #ff7eb6;
+}
+[data-gt-mine="double"] {
+  --gt-mine: #f2b63a;
+}
+body[data-gt-golden] :is([data-gt-mine="mine"], [data-gt-mine="cluster"]) {
+  --gt-mine: #f2c84b;
+}
+
+[data-gt-mine] [data-ui-element="letter"] {
+  text-shadow: none !important;
+}
+[data-gt-mine]:not(:where([data-gt-mine="blown"]))
+  [data-ui-element="letter"][data-ui-state="untyped"] {
+  color: var(--gt-mine) !important;
+}
+
+/* label tag under the word */
+[data-gt-mine][data-gt-label]::after {
+  content: attr(data-gt-label);
+  position: absolute;
+  left: 50%;
+  bottom: -0.2em;
+  transform: translateX(-50%);
+  font-size: 0.32em;
+  line-height: 1;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--bg-color);
+  background: var(--gt-mine);
+  padding: 0.15em 0.45em;
+  border-radius: 0.3em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* mines: a red ground line that throbs */
+:is(
+  [data-gt-mine="mine"],
+  [data-gt-mine="cluster"],
+  [data-gt-mine="gold"],
+  [data-gt-mine="nuke"],
+  [data-gt-mine="fuse"]
+)::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0.05em;
+  height: 0.12em;
+  border-radius: 1em;
+  background: var(--gt-mine);
+  animation: gt-mine-throb 0.7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes gt-mine-throb {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* nukes tremble */
+[data-gt-mine="nuke"] [data-ui-element="letter"][data-ui-state="untyped"] {
+  display: inline-block;
+  animation: gt-nuke-tremble 0.12s linear infinite alternate;
+}
+@keyframes gt-nuke-tremble {
+  from {
+    transform: translate(-0.04em, 0.03em);
+  }
+  to {
+    transform: translate(0.04em, -0.03em);
+  }
+}
+
+/* gold shimmers */
+[data-gt-mine="gold"] [data-ui-element="letter"][data-ui-state="untyped"] {
+  animation: gt-gold-shine 1.2s ease-in-out infinite alternate;
+}
+@keyframes gt-gold-shine {
+  from {
+    filter: brightness(0.9);
+  }
+  to {
+    filter: brightness(1.5);
+  }
+}
+
+/* mystery letters are blurry until you get there */
+[data-gt-mine="mystery"]:not(:where([data-ui-active]))
+  [data-ui-element="letter"][data-ui-state="untyped"] {
+  filter: blur(1.5px);
+}
+
+/* pickups: a dashed box */
+:is(
+  [data-gt-mine="shield"],
+  [data-gt-mine="kit"],
+  [data-gt-mine="detector"],
+  [data-gt-mine="heart"],
+  [data-gt-mine="double"]
+) {
+  outline: 0.08em dashed var(--gt-mine);
+  outline-offset: 0.12em;
+  border-radius: 0.2em;
+}
+
+/* a lit fuse burns down under the word */
+[data-gt-fuse-live]::before {
+  inset: auto auto 0.05em 0 !important;
+  width: var(--gt-fuse, 100%);
+  height: 0.18em !important;
+  background: linear-gradient(90deg, #e0533f, #ff9a2e, #fff2c8) !important;
+  animation: gt-fuse-flicker 0.08s linear infinite alternate !important;
+}
+@keyframes gt-fuse-flicker {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}
+[data-gt-fuse-live] [data-ui-element="letter"][data-ui-state="untyped"] {
+  display: inline-block;
+  animation: gt-nuke-tremble 0.09s linear infinite alternate;
+}
+
+/* craters */
+[data-gt-mine="blown"] {
+  --gt-mine: #6b5a4e;
+  background: radial-gradient(
+    ellipse at center,
+    rgb(0 0 0 / 0.45),
+    rgb(0 0 0 / 0) 70%
+  );
+  border-radius: 0.3em;
+}
+[data-gt-mine="blown"] [data-ui-element="letter"] {
+  color: #6b5a4e !important;
+  animation: none !important;
+}
+
+/* minesweeper numbers */
+[data-gt-num]:not([data-gt-num="0"])::after {
+  content: attr(data-gt-num);
+  position: absolute;
+  right: -0.35em;
+  top: -0.45em;
+  font-size: 0.45em;
+  font-weight: bold;
+  line-height: 1;
+  pointer-events: none;
+}
+[data-gt-num="1"]::after {
+  color: #5fa8ff;
+}
+[data-gt-num="2"]::after {
+  color: #ff6a3d;
+}
+
+/* airstrike / shrapnel / sapper: a reticle lands on the word */
+[data-gt-target] {
+  animation: gt-target 0.3s ease-out 3;
+}
+@keyframes gt-target {
+  from {
+    box-shadow: 0 0 0 0.6em rgb(224 83 63 / 0);
+    background: rgb(224 83 63 / 0.4);
+  }
+  to {
+    box-shadow: 0 0 0 0 rgb(224 83 63 / 0.6);
+    background: rgb(224 83 63 / 0);
+  }
+}
+
+/* hazard: blackout. only the word you're on stays lit */
+body[data-gt-blackout] [data-ui-element="words"] [data-ui-element="word"] {
+  opacity: 0.07;
+  transition: opacity 0.2s ease;
+}
+body[data-gt-blackout]
+  [data-ui-element="words"]
+  :is([data-ui-element="word"][data-ui-active], [data-gt-mine]) {
+  opacity: 1;
+}
+
+/* hazard: earthquake */
+body[data-gt-mquake] [data-ui-element="words"] [data-ui-element="word"] {
+  display: inline-block;
+  animation: gt-mquake 0.16s linear infinite alternate;
+}
+body[data-gt-mquake] [data-ui-element="word"]:nth-child(2n) {
+  animation-delay: 0.05s;
+}
+body[data-gt-mquake] [data-ui-element="word"]:nth-child(3n) {
+  animation-direction: alternate-reverse;
+}
+@keyframes gt-mquake {
+  from {
+    transform: translate(-0.06em, 0.05em) rotate(-1.5deg);
+  }
+  to {
+    transform: translate(0.06em, -0.05em) rotate(1.5deg);
+  }
+}
+
+/* shell shock after a blast */
+body[data-gt-shellshock] [data-ui-element="wordsWrapper"] {
+  filter: blur(2px) grayscale(0.7) brightness(1.4);
+  transition: filter 0.6s ease-out;
+}
+
+/* standing on a live mine */
+body[data-gt-danger] [data-ui-element="word"][data-ui-active] {
+  animation: gt-danger 0.65s ease-in-out infinite;
+}
+@keyframes gt-danger {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.06);
+  }
+  30% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.04);
+  }
+}
+
+/* last life */
+.gt-heart-last {
+  animation: gt-heart-last 0.6s ease-in-out infinite;
+}
+@keyframes gt-heart-last {
+  50% {
+    transform: scale(1.3);
+  }
+}
+
+/* typed letters follow the vibe, same as boss fight */
+body[data-gt-letters="cycle"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  animation: gt-lm-cycle 1.4s linear infinite;
+}
+body[data-gt-letters="pulse"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  color: var(--gt-c1);
+}
+body[data-gt-letters="shadow"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  text-shadow: 0.06em 0.06em 0 var(--gt-c2);
+}
+body[data-gt-letters="flicker"]
+  [data-ui-element="letter"][data-ui-state="correct"],
+body[data-gt-letters="wave"]
+  [data-ui-element="letter"][data-ui-state="correct"],
+body[data-gt-letters="bounce"]
+  [data-ui-element="letter"][data-ui-state="correct"],
+body[data-gt-letters="tilt"]
+  [data-ui-element="letter"][data-ui-state="correct"] {
+  color: var(--gt-c2);
+}
+@keyframes gt-lm-cycle {
+  0%,
+  100% {
+    color: var(--gt-c1);
+  }
+  25% {
+    color: var(--gt-c2);
+  }
+  50% {
+    color: var(--gt-c3);
+  }
+  75% {
+    color: var(--gt-c4);
+  }
+}
+
+/* fog of war: everything past the next word */
+body[data-gt-fogzone]
+  [data-ui-element="word"][data-ui-active]
+  ~ [data-ui-element="word"]
+  ~ [data-ui-element="word"] {
+  filter: blur(4px);
+  opacity: 0.5;
+  transition:
+    filter 0.25s ease,
+    opacity 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-gt-mine] [data-ui-element="letter"],
+  [data-gt-mine]::before,
+  [data-gt-target],
+  body[data-gt-mquake] [data-ui-element="word"],
+  body[data-gt-danger] [data-ui-element="word"],
+  body[data-gt-letters] [data-ui-element="letter"],
+  .gt-heart-last {
+    animation: none !important;
+  }
+}

@@ -351,6 +351,7 @@ export const FunboxNameSchema = z.enum([
   "rot13",
   "no_quit",
   "boss_fight",
+  "landmines",
 ]);
 export type FunboxName = z.infer<typeof FunboxNameSchema>;
 
