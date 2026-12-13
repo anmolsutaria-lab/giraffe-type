@@ -36,7 +36,7 @@ export class PowerWords {
   private marked = new Map<number, PowerKind>();
   private dirty = new Set<number>();
   private lastIndex = 0;
-  private nextSpawnAt = 4;
+  private nextSpawnAt = 0;
   private root: () => HTMLElement | null;
 
   constructor(root: () => HTMLElement | null) {
@@ -48,7 +48,7 @@ export class PowerWords {
     this.marked.clear();
     this.dirty.clear();
     this.lastIndex = 0;
-    this.nextSpawnAt = 4;
+    this.nextSpawnAt = 0;
   }
 
   /** a typo while on the current word disqualifies it */
@@ -86,16 +86,16 @@ export class PowerWords {
     }
     this.lastIndex = active;
 
-    // up to two power words on screen ahead of the player
-    if (active >= this.nextSpawnAt && this.upcoming(active) < 2) {
+    // up to three power words on screen ahead of the player
+    if (active >= this.nextSpawnAt && this.upcoming(active) < 3) {
       // never stack two power words next to each other
       const after = Math.max(-1, ...this.marked.keys()) + 3;
       const index = this.findSpawnIndex(
-        Math.max(after, active + 5 + Math.floor(Math.random() * 5)),
+        Math.max(after, active + 2 + Math.floor(Math.random() * 4)),
       );
       if (index !== undefined) {
         this.marked.set(index, pickKind(lowHp));
-        this.nextSpawnAt = active + 2 + Math.floor(Math.random() * 3);
+        this.nextSpawnAt = active + 1 + Math.floor(Math.random() * 3);
       }
     }
 

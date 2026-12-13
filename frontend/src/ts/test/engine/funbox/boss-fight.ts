@@ -128,7 +128,7 @@ export const BOSSES: BossDef[] = [
     name: "Lord Typo",
     title: "the final draft",
     gimmick: "shield",
-    gimmickText: "shielded until you hit a 20 combo",
+    gimmickText: "shielded until you hit a 15 combo",
     chaos: "dizzy",
     color: "#c9594b",
     shape: "crown",
@@ -194,7 +194,7 @@ export const RELICS: RelicDef[] = [
   {
     id: "lucky",
     name: "Lucky Fingers",
-    text: "crits 5 keys sooner",
+    text: "crits 2 keys sooner",
     icon: "fa-dice",
     max: 3,
   },
@@ -275,7 +275,7 @@ export type MutatorId =
 
 export type MutatorDef = { id: MutatorId; name: string; text: string };
 
-/** chaos events: one rolls every ~14s for 9s. each one has a payoff */
+/** chaos events: back to back every 8s from 1.5s in. each one has a payoff */
 export const MUTATORS: MutatorDef[] = [
   { id: "crit_storm", name: "CRIT STORM", text: "every 5th key crits" },
   {
@@ -308,28 +308,28 @@ export const MUTATORS: MutatorDef[] = [
 ];
 
 export const COMBO_TIERS: { at: number; name: string }[] = [
-  { at: 10, name: "nice" },
-  { at: 25, name: "great" },
-  { at: 50, name: "FEVER" },
-  { at: 75, name: "insane" },
-  { at: 100, name: "GODLIKE" },
-  { at: 150, name: "UNSTOPPABLE" },
-  { at: 200, name: "TYPING DEITY" },
+  { at: 5, name: "nice" },
+  { at: 10, name: "great" },
+  { at: 20, name: "FEVER" },
+  { at: 30, name: "insane" },
+  { at: 50, name: "GODLIKE" },
+  { at: 75, name: "UNSTOPPABLE" },
+  { at: 100, name: "TYPING DEITY" },
 ];
 
 const PLAYER_MAX_HP = 100;
-const BASE_BOSS_HP = 260;
+const BASE_BOSS_HP = 600;
 const BOSS_HP_SCALE = 1.55;
 const BASE_KEY_DAMAGE = 1.4;
-const CRIT_EVERY = 25;
+const CRIT_EVERY = 10;
 const CRIT_MULT = 4;
 const HEAL_ON_KILL = 20;
-const FIRST_ATTACK_DELAY = 6000;
-const SHIELD_BREAK_COMBO = 20;
+const FIRST_ATTACK_DELAY = 3000;
+const SHIELD_BREAK_COMBO = 15;
 const SHIELD_REDUCTION = 0.2;
 const COUNTER_DAMAGE = 0.08;
-const FEVER_AT = 50;
-const FEVER_MS = 10000;
+const FEVER_AT = 20;
+const FEVER_MS = 8000;
 const FRENZY_MS = 6000;
 const FREEZE_MS = 8000;
 const PERFECT_BLOCK = 0.5; // block within the first half of the charge
@@ -339,9 +339,10 @@ const BARRAGE_KEYS = 5;
 const BEST_KEY = "giraffetype-bossfight-best";
 export const ULT_KEYS = 10;
 const ULT_DAMAGE = 0.2;
-const FIRST_MUTATOR = 8000;
-const MUTATOR_EVERY = 14000;
-const MUTATOR_MS = 9000;
+const FIRST_MUTATOR = 1500;
+const MUTATOR_EVERY = 8000;
+// back to back: there is always a mutator running
+const MUTATOR_MS = 8000;
 const STREAK_WINDOW = 25000;
 const OVERKILL_MS = 9000;
 
@@ -472,11 +473,11 @@ export function bossMaxHp(level: number): number {
 }
 
 export function comboMultiplier(combo: number): number {
-  if (combo >= 200) return 5;
-  if (combo >= 100) return 4;
-  if (combo >= 50) return 3;
-  if (combo >= 30) return 2;
-  if (combo >= 15) return 1.5;
+  if (combo >= 80) return 5;
+  if (combo >= 40) return 4;
+  if (combo >= 20) return 3;
+  if (combo >= 10) return 2;
+  if (combo >= 5) return 1.5;
   return 1;
 }
 
@@ -523,8 +524,8 @@ function scoreMult(): number {
 }
 
 function critEvery(): number {
-  if (mutatorIs("crit_storm")) return 5;
-  return Math.max(10, CRIT_EVERY - 5 * relic("lucky"));
+  if (mutatorIs("crit_storm")) return 3;
+  return Math.max(5, CRIT_EVERY - 2 * relic("lucky"));
 }
 
 function blockKeysFor(level: number): number {
@@ -776,7 +777,7 @@ function onCorrect(): void {
   const tier = COMBO_TIERS.find((it) => it.at === combo);
   if (tier) {
     bossFightEvent.dispatch({ type: "combo", combo, name: tier.name });
-  } else if (combo > 200 && combo % 100 === 0) {
+  } else if (combo > 100 && combo % 50 === 0) {
     bossFightEvent.dispatch({ type: "combo", combo, name: "LEGENDARY" });
   }
 
@@ -809,7 +810,7 @@ function onCorrect(): void {
       if (damageBoss(ult)) return;
     }
   } else {
-    addOverdrive(isFever(t) ? 0.6 : 0.3);
+    addOverdrive(isFever(t) ? 1.2 : 0.7);
   }
 
   // vampire fangs
@@ -1002,7 +1003,8 @@ export function bossFightTick(): boolean {
       if (
         barrageLeft === 0 &&
         !s.barrage[0]() &&
-        (level >= 3 || loopOf(level) > 0) &&
+        // barrages from the very first boss
+        level >= 1 &&
         Math.random() < 0.35
       ) {
         barrageLeft = BARRAGE_HITS;

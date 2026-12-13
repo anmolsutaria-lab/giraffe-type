@@ -78,6 +78,7 @@ const BODY_FLAGS = [
   "data-gt-disco",
   "data-gt-earthquake",
   "data-gt-glitch",
+  "data-gt-chaos",
 ];
 
 const PULSE_COLORS = ["#7fb069", "#e0c44f", "#e07a4f", "#e083a6", "#7ec4e0"];
@@ -271,7 +272,7 @@ function BossFightHud(): JSXElement {
 
   /** tiny shake on every key, grows with the combo */
   const microShake = (combo: number): void => {
-    const s = Math.min(4, 1 + combo / 40);
+    const s = Math.min(6, 2.5 + combo / 25);
     const dx = (Math.random() - 0.5) * 2 * s;
     const dy = (Math.random() - 0.5) * 2 * s;
     animate(
@@ -447,9 +448,8 @@ function BossFightHud(): JSXElement {
     const inFever = bossFight.feverUntil() > performance.now();
     let level = 0;
     if (live) {
-      if (combo >= 100 || (inFever && combo >= 75)) level = 3;
-      else if (inFever || combo >= 50) level = 2;
-      else if (combo >= 15) level = 1;
+      // no build-up: full beat from the first key, max at 10 combo
+      level = combo >= 10 || inFever ? 3 : 2;
     }
     if (live) {
       startMusic();
@@ -457,9 +457,7 @@ function BossFightHud(): JSXElement {
     } else {
       stopMusic();
     }
-    const bgLevel = live
-      ? Math.max(level, bossFight.phase2() ? 1 : 0, bossFight.mutator() ? 2 : 0)
-      : 0;
+    const bgLevel = live ? 3 : 0;
     background?.set(
       bgLevel,
       bossFight.phase2()
@@ -477,6 +475,8 @@ function BossFightHud(): JSXElement {
       if (live && mutator === id) document.body.setAttribute(flag, "");
       else document.body.removeAttribute(flag);
     }
+    if (live) document.body.setAttribute("data-gt-chaos", "");
+    else document.body.removeAttribute("data-gt-chaos");
 
     // rolling score counter
     const target = bossFight.score();
@@ -523,23 +523,27 @@ function BossFightHud(): JSXElement {
       case "hit": {
         sfx.hit(bossFight.combo());
         microShake(bossFight.combo());
-        if (bossFight.combo() % 3 === 0) flashBoss();
+        colorPulse(
+          PULSE_COLORS[pulseIndex++ % PULSE_COLORS.length] as string,
+          0.07,
+        );
+        if (bossFight.combo() % 2 === 0) flashBoss();
         float(`${e.damage}`, e.shielded ? "sub" : "text");
-        sparksAt(boss.x, boss.y, 8, [bossFight.boss().color, text, main], 450);
-        if (bossFight.combo() > 0 && bossFight.combo() % 25 === 0) {
-          hype(pick(HYPE) ?? "W", main, 2.4);
+        sparksAt(boss.x, boss.y, 16, [bossFight.boss().color, text, main], 550);
+        if (Math.random() < 0.1) {
+          hype(pick(HYPE) ?? "W", pick(PULSE_COLORS) ?? main, 2.2);
         }
         const caret = mainCaretPosition();
         const combo = bossFight.combo();
-        if (caret && combo >= 15) {
+        if (caret && combo >= 1) {
           const cx = caret.x - window.scrollX;
           const cy = caret.y - window.scrollY;
           const inFever = performance.now() < bossFight.feverUntil();
-          let sparks = 1;
-          if (combo >= 100) sparks = 4;
-          else if (combo >= 50 || inFever) sparks = 3;
-          sparksAt(cx, cy, sparks * 2, [main, text]);
-          if (combo >= 100) {
+          let sparks = 3;
+          if (combo >= 30) sparks = 6;
+          else if (combo >= 10 || inFever) sparks = 4;
+          sparksAt(cx, cy, sparks * 2, PULSE_COLORS);
+          if (combo >= 30) {
             // flames: they rise instead of falling
             particles?.burst(cx, cy, {
               count: 3,
@@ -588,7 +592,7 @@ function BossFightHud(): JSXElement {
         sfx.crit();
         flashBoss();
         float(`CRIT ${e.damage}`, "main", true, 20);
-        if (Math.random() < 0.8) hype(pick(HYPE) ?? "W", main);
+        hype(pick(HYPE) ?? "W", pick(PULSE_COLORS) ?? main);
         sparksAt(boss.x, boss.y, 60, [main, text, bossFight.boss().color], 800);
         shakeScreen(12, 260);
         punch(1.025);
@@ -718,12 +722,12 @@ function BossFightHud(): JSXElement {
         break;
       case "combo": {
         const tier =
-          e.combo >= 100 ? 6 : e.combo >= 50 ? 4 : e.combo >= 25 ? 2 : 0;
+          e.combo >= 50 ? 6 : e.combo >= 20 ? 4 : e.combo >= 10 ? 2 : 0;
         if (e.name !== "FEVER") {
           sfx.combo(tier);
           shout(
             `${e.combo} ${e.name}`,
-            e.combo >= 50 ? main : text,
+            e.combo >= 20 ? main : text,
             3 + tier / 2,
           );
         }
@@ -995,14 +999,14 @@ function BossFightHud(): JSXElement {
     if (bgCanvasRef) background = new BackgroundFx(bgCanvasRef);
     unsubscribeBeat = onBeat(({ intensity, downbeat }) => {
       if (!bossFight.started() || !isTestActive()) return;
-      const base = [0.06, 0.09, 0.13, 0.2][intensity] ?? 0.06;
+      const base = [0.1, 0.14, 0.2, 0.28][intensity] ?? 0.1;
       const color =
         intensity >= 2
           ? (PULSE_COLORS[pulseIndex++ % PULSE_COLORS.length] as string)
           : cssVar("--main-color", "#7fb069");
       colorPulse(color, base * (downbeat ? 1.6 : 1));
-      if (intensity >= 1) punch(1 + 0.005 * intensity, 140);
-      if (intensity >= 3) shakeScreen(downbeat ? 6 : 3, 120);
+      punch(downbeat ? 1.025 : 1.012, 150);
+      shakeScreen(downbeat ? 10 : 4, 130);
     });
     window.addEventListener("resize", onResize);
     // idle bob on the boss
@@ -1078,8 +1082,8 @@ function BossFightHud(): JSXElement {
     (bossFight.phase2() ? 1.12 : 1);
   const comboSize = (): string => {
     const c = bossFight.combo();
-    if (c >= 100) return "text-6xl";
-    if (c >= 50) return "text-5xl";
+    if (c >= 50) return "text-6xl";
+    if (c >= 20) return "text-5xl";
     return "text-4xl";
   };
   const damageMult = (): number =>
@@ -1248,8 +1252,8 @@ function BossFightHud(): JSXElement {
             class={cn(
               "origin-left leading-none tabular-nums",
               comboSize(),
-              bossFight.combo() >= 15 ? "text-main" : "text-sub",
-              bossFight.combo() >= 50 && "gt-rainbow",
+              bossFight.combo() >= 5 ? "text-main" : "text-sub",
+              bossFight.combo() >= 10 && "gt-rainbow",
             )}
           >
             {bossFight.combo()}
@@ -1351,9 +1355,6 @@ function BossFightHud(): JSXElement {
       <Show when={banner()} keyed>
         {(b) => <BannerView banner={b} />}
       </Show>
-      <Show when={announce()} keyed>
-        {(a) => <Announcer announce={a} />}
-      </Show>
 
       <Portal>
         {/* speed lines behind the page */}
@@ -1379,7 +1380,7 @@ function BossFightHud(): JSXElement {
           class="pointer-events-none fixed inset-0 z-40 transition-opacity duration-300"
           style={{
             "box-shadow": "inset 0 0 0 6px var(--main-color)",
-            opacity: fever() ? 1 : 0,
+            opacity: fever() ? 1 : bossFight.started() ? 0.45 : 0,
           }}
         ></div>
         {/* white flash for the big moments */}
@@ -1392,6 +1393,10 @@ function BossFightHud(): JSXElement {
           {(l) => <LaserBeam laser={l} />}
         </Show>
         <For each={hypes()}>{(h) => <HypeWord hype={h} />}</For>
+        {/* callouts go below the words, never on top of them */}
+        <Show when={announce()} keyed>
+          {(a) => <Announcer announce={a} />}
+        </Show>
       </Portal>
     </div>
   );
@@ -1457,6 +1462,14 @@ function TauntBubble(props: { text: string }): JSXElement {
   );
 }
 
+/** just under the words box, so callouts never cover what you type */
+function announceTop(): string {
+  const words = document.querySelector('[data-ui-element="wordsWrapper"]');
+  const bottom = words?.getBoundingClientRect().bottom;
+  if (bottom === undefined) return "78%";
+  return `${Math.min(bottom + 24, window.innerHeight - 120)}px`;
+}
+
 function Announcer(props: { announce: Announce }): JSXElement {
   let ref: HTMLDivElement | undefined;
   onMount(() => {
@@ -1482,8 +1495,9 @@ function Announcer(props: { announce: Announce }): JSXElement {
   return (
     <div
       ref={(el) => (ref = el)}
-      class="pointer-events-none absolute top-full left-1/2 z-30 mt-4 whitespace-nowrap"
+      class="pointer-events-none fixed left-1/2 z-50 whitespace-nowrap"
       style={{
+        top: announceTop(),
         color: props.announce.color,
         "font-size": `${props.announce.size}rem`,
         "line-height": "1",

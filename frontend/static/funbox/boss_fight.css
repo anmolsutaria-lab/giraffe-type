@@ -97,20 +97,20 @@ body[data-gt-dizzy] [data-ui-element="words"] {
   }
 }
 
-/* ---- fever: typed letters cycle through colors ---- */
-body[data-gt-fever]
+/* ---- fever + chaos: typed letters cycle through colors ---- */
+body:is([data-gt-fever], [data-gt-chaos])
   [data-ui-element="words"]
   [data-ui-element="letter"][data-ui-state="correct"] {
   color: var(--main-color);
   animation: gt-rainbow 1.2s linear infinite;
 }
-body[data-gt-fever]
+body:is([data-gt-fever], [data-gt-chaos])
   [data-ui-element="words"]
   [data-ui-element="word"]:nth-child(3n + 1)
   [data-ui-element="letter"][data-ui-state="correct"] {
   animation-delay: -0.4s;
 }
-body[data-gt-fever]
+body:is([data-gt-fever], [data-gt-chaos])
   [data-ui-element="words"]
   [data-ui-element="word"]:nth-child(3n + 2)
   [data-ui-element="letter"][data-ui-state="correct"] {
@@ -195,7 +195,7 @@ body[data-gt-earthquake] #typingTest {
   body[data-gt-disco] footer,
   body[data-gt-earthquake] #typingTest,
   [data-gt-power] [data-ui-element="letter"],
-  body[data-gt-fever] [data-ui-element="letter"],
+  body:is([data-gt-fever], [data-gt-chaos]) [data-ui-element="letter"],
   .gt-rainbow {
     animation: none;
   }
