@@ -4,7 +4,7 @@ A personal fork of [Monkeytype](https://github.com/monkeytypegame/monkeytype) (G
 
 ## Game modes
 
-Each mode is a funbox. Turn it on from the funbox menu (settings, or the command line: `esc` then type "funbox").
+Each mode is a funbox. Turn it on from the funbox menu in settings, or open the command line with `esc` and type "funbox".
 
 ### 1. boss_fight
 
