@@ -4,24 +4,32 @@
 [data-ui-element="word"][data-gt-power] {
   position: relative;
 }
+/* fixed colors: power words never take part in the vibe/disco recoloring,
+   so you can tell them apart at a glance */
 [data-gt-power="bomb"] {
-  --gt-power: #e07a4f;
+  --gt-power: #ff6a3d;
 }
 [data-gt-power="heal"] {
-  --gt-power: #e083a6;
+  --gt-power: #ff7eb6;
 }
 [data-gt-power="freeze"] {
-  --gt-power: #7ec4e0;
+  --gt-power: #5fd4ff;
 }
 [data-gt-power="frenzy"] {
-  --gt-power: #e0c44f;
+  --gt-power: #c6f25f;
 }
 [data-gt-power="gold"] {
-  --gt-power: #e8b84a;
+  --gt-power: #f2b63a;
+}
+[data-gt-power="chest"] {
+  --gt-power: #b98cff;
 }
 
+[data-gt-power] [data-ui-element="letter"] {
+  text-shadow: none !important;
+}
 [data-gt-power] [data-ui-element="letter"][data-ui-state="untyped"] {
-  color: var(--gt-power);
+  color: var(--gt-power) !important;
   animation: gt-power-bob 0.9s ease-in-out infinite alternate;
   display: inline-block;
 }
@@ -226,9 +234,16 @@ body:is([data-gt-fever], [data-gt-chaos])
   }
 }
 
-/* ---- chaos: the blue screen drains the color out ---- */
-body[data-gt-bsod] #typingTest {
+/* ---- chaos: the blue screen drains the color out (not from power words) ---- */
+body[data-gt-bsod] [data-ui-element="bossFightHud"] {
   filter: grayscale(1) sepia(0.4) hue-rotate(185deg) contrast(1.1);
+}
+body[data-gt-bsod]
+  [data-ui-element="words"]
+  [data-ui-element="word"]:not([data-gt-power])
+  [data-ui-element="letter"] {
+  color: #8fa6cf !important;
+  animation: none !important;
 }
 
 /* ---- glitch: red/blue split on big hits ---- */
@@ -243,7 +258,8 @@ body[data-gt-fever] [data-ui-element="caret"] {
 }
 
 /* ---- mutator: disco inferno (hue spins, lightness stays readable) ---- */
-body[data-gt-disco] #typingTest,
+/* the words are left alone so power word colors stay readable */
+body[data-gt-disco] [data-ui-element="bossFightHud"],
 body[data-gt-disco] header,
 body[data-gt-disco] footer {
   animation: gt-disco 1.6s linear infinite;
@@ -254,6 +270,28 @@ body[data-gt-disco] footer {
   }
   to {
     filter: hue-rotate(360deg) saturate(1.6);
+  }
+}
+
+/* ---- minion waves: bugs orbit the boss ---- */
+.gt-minion-orbit {
+  animation: gt-orbit 6s linear infinite;
+}
+.gt-minion {
+  translate: -50% -50%;
+  animation: gt-minion-wiggle 0.35s ease-in-out infinite alternate;
+}
+@keyframes gt-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes gt-minion-wiggle {
+  from {
+    transform: rotate(-20deg) scale(1);
+  }
+  to {
+    transform: rotate(20deg) scale(1.2);
   }
 }
 
@@ -280,14 +318,16 @@ body[data-gt-earthquake] #typingTest {
 @media (prefers-reduced-motion: reduce) {
   body[data-gt-quake] [data-ui-element="wordsWrapper"],
   body[data-gt-dizzy] [data-ui-element="words"],
-  body[data-gt-disco] #typingTest,
+  body[data-gt-disco] [data-ui-element="bossFightHud"],
   body[data-gt-disco] header,
   body[data-gt-disco] footer,
   body[data-gt-earthquake] #typingTest,
   [data-gt-power] [data-ui-element="letter"],
   body:is([data-gt-fever], [data-gt-chaos]) [data-ui-element="letter"],
   body[data-gt-letters] [data-ui-element="letter"],
-  .gt-rainbow {
+  .gt-rainbow,
+  .gt-minion-orbit,
+  .gt-minion {
     animation: none;
   }
 }

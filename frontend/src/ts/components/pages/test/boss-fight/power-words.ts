@@ -14,7 +14,8 @@ const WEIGHTS: [PowerKind, number][] = [
   ["frenzy", 22],
   ["heal", 12],
   ["freeze", 16],
-  ["gold", 12],
+  ["gold", 10],
+  ["chest", 9],
 ];
 
 function pickKind(lowHp: boolean): PowerKind {
@@ -31,6 +32,11 @@ function pickKind(lowHp: boolean): PowerKind {
 }
 
 export type EarnedPower = { kind: PowerKind; rect: DOMRect | undefined };
+export type PowerUpdate = {
+  earned: EarnedPower[];
+  /** every word finished since the last update: was it typed clean */
+  completed: boolean[];
+};
 
 export class PowerWords {
   private marked = new Map<number, PowerKind>();
@@ -60,25 +66,28 @@ export class PowerWords {
    * Call often (every tick). Returns the powers earned by words completed
    * since the last call, and keeps upcoming words marked.
    */
-  update(lowHp: boolean): EarnedPower[] {
+  update(lowHp: boolean): PowerUpdate {
     const active = getActiveWordIndex();
     const earned: EarnedPower[] = [];
+    const completed: boolean[] = [];
 
     if (active < this.lastIndex) {
       // went back a word: nothing completed
       this.lastIndex = active;
     }
     for (let i = this.lastIndex; i < active; i++) {
-      const kind = this.marked.get(i);
-      if (kind === undefined) continue;
       const word = TestWords.words.get(i);
       // the recorded input includes the space (or other char) that committed it
       const input = getInputForWord(i);
-      if (
+      const clean =
         !this.dirty.has(i) &&
         word !== undefined &&
-        (input === word.textWithCommit || input === word.text)
-      ) {
+        (input === word.textWithCommit || input === word.text);
+      completed.push(clean);
+      this.dirty.delete(i);
+      const kind = this.marked.get(i);
+      if (kind === undefined) continue;
+      if (clean) {
         earned.push({ kind, rect: this.element(i)?.getBoundingClientRect() });
       }
       this.marked.delete(i);
@@ -100,7 +109,7 @@ export class PowerWords {
     }
 
     this.decorate(active);
-    return earned;
+    return { earned, completed };
   }
 
   private upcoming(active: number): number {

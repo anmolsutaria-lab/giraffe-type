@@ -344,7 +344,13 @@ export const RELICS: RelicDef[] = [
   },
 ];
 
-export type PowerKind = "bomb" | "heal" | "freeze" | "frenzy" | "gold";
+export type PowerKind =
+  | "bomb"
+  | "heal"
+  | "freeze"
+  | "frenzy"
+  | "gold"
+  | "chest";
 
 export const POWER_WORDS: Record<
   PowerKind,
@@ -352,17 +358,91 @@ export const POWER_WORDS: Record<
 > = {
   bomb: {
     label: "bomb",
-    text: "12% of the boss's max hp, breaks shields",
-    color: "#e07a4f",
+    text: "good! blows up 12% of the boss's hp, breaks shields",
+    color: "#ff6a3d",
   },
-  heal: { label: "heal", text: "+12 hp", color: "#e083a6" },
+  heal: { label: "heal", text: "+12 hp", color: "#ff7eb6" },
   freeze: {
     label: "freeze",
     text: "cancels the attack, boss frozen 8s",
-    color: "#7ec4e0",
+    color: "#5fd4ff",
   },
-  frenzy: { label: "frenzy", text: "double damage for 6s", color: "#e0c44f" },
-  gold: { label: "gold", text: "+1000 score", color: "#e8b84a" },
+  frenzy: { label: "frenzy", text: "double damage for 6s", color: "#c6f25f" },
+  gold: { label: "gold", text: "+1000 score", color: "#f2b63a" },
+  chest: {
+    label: "chest",
+    text: "a random loot roll: relic, heal, nuke, fever...",
+    color: "#b98cff",
+  },
+};
+
+/** what a treasure chest word can roll */
+export const CHEST_LOOT = [
+  "RELIC",
+  "+20 HP",
+  "NUKE",
+  "INSTANT FEVER",
+  "FULL OVERDRIVE",
+  "+3000",
+] as const;
+export type ChestLoot = (typeof CHEST_LOOT)[number];
+
+export type BountyKind = "clean" | "speed" | "block" | "power" | "untouched";
+export type BountyReward = "heal" | "nuke" | "overdrive" | "score" | "relic";
+
+export type Bounty = {
+  kind: BountyKind;
+  name: string;
+  text: string;
+  goal: number;
+  progress: number;
+  until: number;
+  reward: BountyReward;
+  rewardText: string;
+};
+
+const BOUNTY_DEFS: Record<
+  BountyKind,
+  { name: string; text: (goal: number) => string; goal: number; ms: number }
+> = {
+  clean: {
+    name: "CLEAN STREAK",
+    text: (g) => `${g} keys in a row, no typos`,
+    goal: 30,
+    ms: 14000,
+  },
+  speed: {
+    name: "SPEED TRIAL",
+    text: (g) => `${g} correct keys before time runs out`,
+    goal: 32,
+    ms: 8000,
+  },
+  block: {
+    name: "STOP THAT HIT",
+    text: () => "block the next attack",
+    goal: 1,
+    ms: 16000,
+  },
+  power: {
+    name: "POWER HUNGRY",
+    text: (g) => `type ${g} power words`,
+    goal: 2,
+    ms: 15000,
+  },
+  untouched: {
+    name: "UNTOUCHABLE",
+    text: () => "don't take a single point of damage",
+    goal: 1,
+    ms: 10000,
+  },
+};
+
+const BOUNTY_REWARDS: Record<BountyReward, string> = {
+  heal: "+15 hp",
+  nuke: "15% boss hp nuke",
+  overdrive: "full overdrive",
+  score: "big score",
+  relic: "a free relic",
 };
 
 export type MutatorId =
@@ -449,8 +529,13 @@ const BOSS_HP_SCALE = 1.45;
 const BASE_KEY_DAMAGE = 1.4;
 const CRIT_EVERY = 10;
 const CRIT_MULT = 4;
-const HEAL_ON_KILL = 8;
-const FIRST_ATTACK_DELAY = 3000;
+const HEAL_ON_KILL = 12;
+
+/** kills heal less every loop */
+export function killHeal(level: number): number {
+  return Math.max(3, HEAL_ON_KILL - loopOf(level) * 4);
+}
+const FIRST_ATTACK_DELAY = 4500;
 const SHIELD_BREAK_COMBO = 15;
 const SHIELD_REDUCTION = 0.2;
 const COUNTER_DAMAGE = 0.08;
@@ -471,6 +556,16 @@ const MUTATOR_EVERY = 8000;
 // back to back: there is always a mutator running
 const MUTATOR_MS = 8000;
 const STREAK_WINDOW = 25000;
+const FIRST_BOUNTY = 9000;
+const BOUNTY_GAP = 13000;
+const FIRST_WAVE = 18000;
+const WAVE_GAP = 30000;
+const MINION_BITE_MS = 2500;
+/** a boss you can't kill in time gets meaner every 10s */
+const OVERTIME_AFTER = 45000;
+const OVERTIME_EVERY = 10000;
+/** while minions are up the boss takes this much damage */
+const MINION_GUARD = 0.5;
 const OVERKILL_MS = 9000;
 
 export type BossFightEvent =
@@ -510,6 +605,16 @@ export type BossFightEvent =
   | { type: "mutatorEnd" }
   | { type: "spawn"; boss: BossDef }
   | { type: "newBest"; score: number }
+  | { type: "chest"; loot: ChestLoot; amount: number }
+  | { type: "bounty"; bounty: Bounty }
+  | { type: "bountyWin"; bounty: Bounty }
+  | { type: "bountyFail"; bounty: Bounty }
+  | { type: "wave"; count: number }
+  | { type: "minionKill"; left: number }
+  | { type: "minionBite"; damage: number }
+  | { type: "waveClear"; damage: number }
+  | { type: "overtime"; stacks: number }
+  | { type: "heat"; level: number }
   | { type: "dead" };
 
 export const bossFightEvent = createEvent<BossFightEvent>();
@@ -568,6 +673,9 @@ const s = createRoot(() => ({
   mutatorUntil: createSignal(0),
   killStreak: createSignal(0),
   jamUntil: createSignal(0),
+  bounty: createSignal<Bounty | null>(null),
+  minions: createSignal(0),
+  minionsMax: createSignal(0),
 }));
 
 let dead = false;
@@ -580,6 +688,29 @@ let nextMutatorAt = 0;
 let lastMutator: MutatorId | null = null;
 let lastKillAt = -Infinity;
 let spawnedAt = 0;
+let nextBountyAt = 0;
+let lastBounty: BountyKind | null = null;
+let nextWaveAt = 0;
+let nextBiteAt = 0;
+let overtimeShown = 0;
+let startedAt = 0;
+let heatShown = 0;
+/** every minute of the run, the bosses hit harder and faster */
+const HEAT_EVERY = 60000;
+
+function heat(t = now()): number {
+  if (!s.started[0]()) return 0;
+  return Math.floor((t - startedAt) / HEAT_EVERY);
+}
+
+/** overtime stacks on the current boss */
+function overtime(t = now()): number {
+  if (!s.started[0]()) return 0;
+  return Math.max(
+    0,
+    Math.floor((t - spawnedAt - OVERTIME_AFTER) / OVERTIME_EVERY) + 1,
+  );
+}
 
 function now(): number {
   return performance.now();
@@ -595,6 +726,11 @@ export function bossFor(level: number): BossDef {
 
 function loopOf(level: number): number {
   return Math.floor((level - 1) / BOSSES.length);
+}
+
+/** %-of-max-hp damage (bombs, nukes, counters, overdrive) shrinks after boss 6 */
+function pctFalloff(level: number): number {
+  return 1 / (1 + Math.max(0, level - 6) * 0.3);
 }
 
 export function bossDisplayName(level: number): string {
@@ -672,7 +808,11 @@ function critEvery(): number {
 
 function blockKeysFor(level: number): number {
   const base = s.barrage[0]() ? BARRAGE_KEYS : bossFor(level).blockKeys;
-  return Math.max(3, base - 2 * relic("feather"));
+  return (
+    Math.max(3, base - 2 * relic("feather")) +
+    2 * overtime() +
+    Math.min(heat(), 8)
+  );
 }
 
 function chargeMsFor(level: number, raged: boolean): number {
@@ -682,13 +822,17 @@ function chargeMsFor(level: number, raged: boolean): number {
     (raged ? 0.75 : 1) *
     (s.phase2[0]() ? 0.85 : 1) *
     (mutatorIs("bullet_time") ? 2 : 1) *
-    (1 + 0.2 * relic("hourglass"))
+    (1 + 0.2 * relic("hourglass")) *
+    Math.max(0.5, 0.94 ** heat())
   );
 }
 
 function attackEveryMs(level: number, raged: boolean): number {
   return (
     bossFor(level).attackEveryMs *
+    Math.max(0.55, 1 - loopOf(level) * 0.15) *
+    Math.max(0.35, 0.88 ** overtime()) *
+    Math.max(0.45, 0.93 ** heat()) *
     (raged ? 0.55 : 1) *
     (s.phase2[0]() ? 0.75 : 1) *
     (mutatorIs("double_trouble") ? 0.5 : 1) *
@@ -697,11 +841,13 @@ function attackEveryMs(level: number, raged: boolean): number {
 }
 
 function attackDamageFor(level: number): number {
-  const base = (bossFor(level).attackDamage + loopOf(level) * 6) * 1.3;
+  const base = bossFor(level).attackDamage + loopOf(level) * 10;
   return Math.round(
     base *
       (s.barrage[0]() ? 0.4 : 1) *
-      (s.phase2[0]() ? 1.2 : 1) *
+      (s.phase2[0]() ? 1.1 : 1) *
+      (1 + 0.25 * overtime()) *
+      (1 + 0.2 * heat()) *
       damageTakenMult(),
   );
 }
@@ -737,6 +883,11 @@ export const bossFight = {
   mutatorUntil: s.mutatorUntil[0],
   killStreak: s.killStreak[0],
   jamUntil: s.jamUntil[0],
+  overtime: (): number => overtime(),
+  heat: (): number => heat(),
+  bounty: s.bounty[0],
+  minions: s.minions[0],
+  minionsMax: s.minionsMax[0],
   playerMaxHp: PLAYER_MAX_HP,
   boss: (): BossDef => bossFor(s.level[0]()),
   maxHp: (): number => bossMaxHp(s.level[0]()),
@@ -759,6 +910,7 @@ function spawn(level: number): void {
   s.shield[1](boss.gimmick === "shield");
   s.phase2[1](false);
   spawnedAt = now();
+  overtimeShown = 0;
   barrageLeft = 0;
   insuranceLeft = relic("insurance");
 }
@@ -788,6 +940,10 @@ export function resetBossFight(): void {
   s.mutatorUntil[1](0);
   s.killStreak[1](0);
   s.jamUntil[1](0);
+  s.bounty[1](null);
+  s.minions[1](0);
+  s.minionsMax[1](0);
+  lastBounty = null;
   lastMutator = null;
   lastKillAt = -Infinity;
 }
@@ -868,7 +1024,7 @@ function damageBoss(amount: number): boolean {
   const bonus = 500 * level * streak * (overkill ? 2 : 1);
   addScore(bonus);
   s.slain[1](s.slain[0]() + 1);
-  s.playerHp[1](Math.min(PLAYER_MAX_HP, s.playerHp[0]() + HEAL_ON_KILL));
+  s.playerHp[1](Math.min(PLAYER_MAX_HP, s.playerHp[0]() + killHeal(level)));
   bossFightEvent.dispatch({ type: "kill", boss, bonus, streak, overkill });
   grantRelic();
   spawn(level + 1);
@@ -878,6 +1034,7 @@ function damageBoss(amount: number): boolean {
 }
 
 function hurtPlayer(amount: number): void {
+  if (amount > 0 && s.bounty[0]()?.kind === "untouched") failBounty();
   let hp = Math.max(0, s.playerHp[0]() - amount);
   if (hp === 0 && relic("secondWind") > 0) {
     s.relics[1]({ ...s.relics[0](), secondWind: relic("secondWind") - 1 });
@@ -898,8 +1055,115 @@ function healPlayer(amount: number): void {
 
 function start(): void {
   s.started[1](true);
+  spawnedAt = now();
+  startedAt = now();
+  heatShown = 0;
   s.nextAttackAt[1](now() + FIRST_ATTACK_DELAY);
   nextMutatorAt = now() + FIRST_MUTATOR;
+  nextBountyAt = now() + FIRST_BOUNTY;
+  nextWaveAt = now() + FIRST_WAVE;
+}
+
+// ---- bounties: short side quests with a reward shown up front
+
+function startBounty(t: number): void {
+  const kinds = (Object.keys(BOUNTY_DEFS) as BountyKind[]).filter(
+    (k) => k !== lastBounty,
+  );
+  const kind = kinds[Math.floor(Math.random() * kinds.length)] as BountyKind;
+  lastBounty = kind;
+  const def = BOUNTY_DEFS[kind];
+  const rewards: BountyReward[] = ["heal", "nuke", "overdrive", "score"];
+  const reward: BountyReward =
+    Math.random() < 0.15
+      ? "relic"
+      : (rewards[Math.floor(Math.random() * rewards.length)] as BountyReward);
+  const bounty: Bounty = {
+    kind,
+    name: def.name,
+    text: def.text(def.goal),
+    goal: def.goal,
+    progress: 0,
+    until: t + def.ms,
+    reward,
+    rewardText: BOUNTY_REWARDS[reward],
+  };
+  s.bounty[1](bounty);
+  bossFightEvent.dispatch({ type: "bounty", bounty });
+}
+
+function bountyProgress(kind: BountyKind, value: number | "add"): void {
+  const b = s.bounty[0]();
+  if (!b || b.kind !== kind) return;
+  const progress = value === "add" ? b.progress + 1 : value;
+  if (progress === b.progress) return;
+  const next = { ...b, progress };
+  s.bounty[1](next);
+  if (progress >= b.goal) winBounty(next);
+}
+
+function endBounty(): void {
+  s.bounty[1](null);
+  nextBountyAt = now() + BOUNTY_GAP;
+}
+
+function winBounty(b: Bounty): void {
+  endBounty();
+  const level = s.level[0]();
+  bossFightEvent.dispatch({ type: "bountyWin", bounty: b });
+  switch (b.reward) {
+    case "heal":
+      healPlayer(15);
+      return;
+    case "overdrive":
+      addOverdrive(100);
+      return;
+    case "score":
+      addScore(1500 * level);
+      return;
+    case "relic":
+      grantRelic();
+      return;
+    case "nuke":
+      damageBoss(bossMaxHp(level) * 0.15 * pctFalloff(level));
+      return;
+  }
+}
+
+function failBounty(): void {
+  const b = s.bounty[0]();
+  if (!b) return;
+  endBounty();
+  bossFightEvent.dispatch({ type: "bountyFail", bounty: b });
+}
+
+// ---- minion waves: clean words squash them, the boss hides behind them
+
+function startWave(t: number): void {
+  const level = s.level[0]();
+  const count = 3 + Math.min(loopOf(level), 2) + (level >= 5 ? 1 : 0);
+  s.minions[1](count);
+  s.minionsMax[1](count);
+  nextBiteAt = t + MINION_BITE_MS;
+  bossFightEvent.dispatch({ type: "wave", count });
+}
+
+/** a word was finished: clean words squash a minion */
+export function bossFightWord(clean: boolean): void {
+  if (dead || !isTestActive() || !s.started[0]()) return;
+  const left = s.minions[0]();
+  if (!clean || left === 0) return;
+  s.minions[1](left - 1);
+  addScore(60 * s.level[0]());
+  bossFightEvent.dispatch({ type: "minionKill", left: left - 1 });
+  if (left - 1 > 0) return;
+  nextWaveAt = now() + WAVE_GAP;
+  const level = s.level[0]();
+  const damage = bossMaxHp(level) * 0.12 * dealtMult() * pctFalloff(level);
+  addOverdrive(20);
+  addScore(300 * level);
+  bossFightEvent.dispatch({ type: "waveClear", damage: Math.round(damage) });
+  damageBoss(damage);
 }
 
 function scheduleNextAttack(t: number): void {
@@ -941,7 +1205,8 @@ function onCorrect(): void {
     s.ultCharge[1](charge);
     if (charge >= ULT_KEYS) {
       const level = s.level[0]();
-      const ult = bossMaxHp(level) * ULT_DAMAGE * dealtMult();
+      const ult =
+        bossMaxHp(level) * ULT_DAMAGE * dealtMult() * pctFalloff(level);
       s.overdrive[1](0);
       s.ultCharge[1](0);
       if (s.shield[0]()) s.shield[1](false);
@@ -963,6 +1228,8 @@ function onCorrect(): void {
 
   // vampire fangs
   cleanKeys++;
+  bountyProgress("clean", cleanKeys);
+  bountyProgress("speed", "add");
   if (relic("vampire") > 0 && cleanKeys % 20 === 0) {
     healPlayer(relic("vampire"));
   }
@@ -989,6 +1256,7 @@ function onCorrect(): void {
           (mutatorIs("bullet_time") ? 0.75 : PERFECT_BLOCK);
       const counter =
         bossMaxHp(level) *
+        pctFalloff(level) *
         COUNTER_DAMAGE *
         (s.barrage[0]() ? 0.4 : 1) *
         (1 + relic("counter")) *
@@ -999,6 +1267,7 @@ function onCorrect(): void {
       if (perfect) s.perfects[1](s.perfects[0]() + 1);
       addScore(perfect ? 250 : 100);
       addOverdrive(perfect ? 18 : 10);
+      bountyProgress("block", 1);
       scheduleNextAttack(t);
       bossFightEvent.dispatch({
         type: "blocked",
@@ -1017,6 +1286,7 @@ function onCorrect(): void {
       (jammed ? 1 : comboMultiplier(combo)) *
       (isCrit ? CRIT_MULT : 1) *
       (shielded ? SHIELD_REDUCTION : 1) *
+      (s.minions[0]() > 0 ? MINION_GUARD : 1) *
       (1 + 0.25 * relic("sharp")) *
       (isFever(t) && !jammed ? 2 : 1) *
       (isFrenzy(t) ? 2 : 1) *
@@ -1037,6 +1307,7 @@ function onIncorrect(): void {
   if (s.charging[0]()) s.blockProgress[1](0);
   if (s.ultCharge[0]() > 0) s.ultCharge[1](0);
   cleanKeys = 0;
+  bountyProgress("clean", 0);
   let broken = 0;
   if (mutatorIs("combo_lock")) {
     // combo survives, the hp doesn't
@@ -1051,7 +1322,7 @@ function onIncorrect(): void {
   const damage = Math.max(
     1,
     Math.round(
-      (4 + Math.min(loopOf(level) * 2 + level * 1.5, 14)) *
+      (2 + Math.min(loopOf(level) * 3 + level * 0.8, 10)) *
         damageTakenMult() *
         (mutatorIs("combo_lock") ? 2 : 1),
     ),
@@ -1078,9 +1349,47 @@ export function bossFightPowerWord(kind: PowerKind): void {
   const t = now();
   const level = s.level[0]();
   addOverdrive(8);
+  bountyProgress("power", "add");
   switch (kind) {
+    case "chest": {
+      const loot = CHEST_LOOT[
+        Math.floor(Math.random() * CHEST_LOOT.length)
+      ] as ChestLoot;
+      let amount = 0;
+      if (loot === "NUKE") {
+        amount = Math.round(bossMaxHp(level) * 0.2 * pctFalloff(level));
+      }
+      if (loot === "+20 HP") amount = 20;
+      if (loot === "+3000") amount = 3000;
+      bossFightEvent.dispatch({ type: "chest", loot, amount });
+      switch (loot) {
+        case "RELIC":
+          grantRelic();
+          break;
+        case "+20 HP":
+          healPlayer(20);
+          break;
+        case "NUKE":
+          damageBoss(amount);
+          break;
+        case "INSTANT FEVER": {
+          const until = t + FEVER_MS;
+          s.feverUntil[1](until);
+          feverActive = true;
+          bossFightEvent.dispatch({ type: "fever", until });
+          break;
+        }
+        case "FULL OVERDRIVE":
+          addOverdrive(100);
+          break;
+        case "+3000":
+          addScore(3000);
+          break;
+      }
+      return;
+    }
     case "bomb": {
-      const amount = bossMaxHp(level) * 0.12;
+      const amount = bossMaxHp(level) * 0.12 * pctFalloff(level);
       if (s.shield[0]()) {
         s.shield[1](false);
         bossFightEvent.dispatch({ type: "shieldBreak" });
@@ -1135,6 +1444,40 @@ export function bossFightTick(): boolean {
   if (feverActive && !isFever(t)) {
     feverActive = false;
     bossFightEvent.dispatch({ type: "feverEnd" });
+  }
+
+  const runHeat = heat(t);
+  if (runHeat > heatShown) {
+    heatShown = runHeat;
+    bossFightEvent.dispatch({ type: "heat", level: runHeat });
+  }
+
+  const stacks = overtime(t);
+  if (stacks > overtimeShown) {
+    overtimeShown = stacks;
+    bossFightEvent.dispatch({ type: "overtime", stacks });
+  }
+
+  const bounty = s.bounty[0]();
+  if (bounty && t >= bounty.until) {
+    // surviving the clock is the whole point of untouchable
+    if (bounty.kind === "untouched") winBounty(bounty);
+    else failBounty();
+  } else if (!bounty && t >= nextBountyAt) {
+    startBounty(t);
+  }
+
+  if (s.minions[0]() === 0 && t >= nextWaveAt && level > 1) {
+    startWave(t);
+  } else if (s.minions[0]() > 0 && t >= nextBiteAt) {
+    nextBiteAt = t + MINION_BITE_MS;
+    const bite = Math.max(
+      1,
+      Math.round(s.minions[0]() * 0.8 * damageTakenMult()),
+    );
+    bossFightEvent.dispatch({ type: "minionBite", damage: bite });
+    hurtPlayer(bite);
+    if (dead) return true;
   }
 
   // chaos mutators
@@ -1213,6 +1556,7 @@ export function bossFightTick(): boolean {
     s.jamUntil[1](t + JAM_MS);
   }
   scheduleNextAttack(t);
+  if (s.bounty[0]()?.kind === "block") failBounty();
   bossFightEvent.dispatch({
     type: "attacked",
     damage,

@@ -20,8 +20,11 @@ import {
   bossFightInput,
   bossFightPowerWord,
   bossFightTick,
+  bossFightWord,
+  CHEST_LOOT,
   comboMultiplier,
   getBossFightDeathReason,
+  killHeal,
   MUTATORS,
   POWER_WORDS,
   RELICS,
@@ -307,6 +310,9 @@ function BossFightHud(): JSXElement {
       document.body.style.setProperty(VIBE_VARS[i] as string, c),
     );
     document.body.setAttribute("data-gt-letters", v.letters);
+    // the whole page takes the vibe's dark tint
+    document.body.style.transition = "background-color 600ms ease";
+    document.body.style.backgroundColor = v.tint;
   });
   const changeVibe = (): void => {
     const v = nextVibe(currentVibe());
@@ -452,6 +458,8 @@ function BossFightHud(): JSXElement {
   };
   onCleanup(() => {
     for (const name of VIBE_VARS) document.body.style.removeProperty(name);
+    document.body.style.removeProperty("background-color");
+    document.body.style.removeProperty("transition");
   });
 
   const hype = (text: string, color: string, size = 2.2): void => {
@@ -515,9 +523,10 @@ function BossFightHud(): JSXElement {
     setNow(performance.now());
     if (bossFightTick()) failRun();
 
-    const earnedList = powerWords.update(
+    const { earned: earnedList, completed } = powerWords.update(
       bossFight.playerHp() <= bossFight.playerMaxHp * 0.4,
     );
+    for (const clean of completed) bossFightWord(clean);
     for (const earned of earnedList) {
       const color = POWER_COLORS[earned.kind] ?? "#ffffff";
       if (earned.rect) {
@@ -953,7 +962,7 @@ function BossFightHud(): JSXElement {
         showBanner(
           {
             title: `${e.boss.name} defeated`,
-            sub: `+${e.bonus} score, +8 hp`,
+            sub: `+${e.bonus} score, +${killHeal(bossFight.level())} hp`,
             tone: "main",
             ms: 1700,
           },
@@ -1060,6 +1069,122 @@ function BossFightHud(): JSXElement {
         break;
       case "mutatorEnd":
         break;
+      case "chest":
+        sfx.chest();
+        showBanner(
+          {
+            title:
+              e.amount > 0 && e.loot === "NUKE" ? `NUKE -${e.amount}` : e.loot,
+            sub: "treasure chest",
+            tone: "main",
+            ms: 1900,
+            reel: [...CHEST_LOOT],
+          },
+          true,
+        );
+        particles?.burst(window.innerWidth / 2, window.innerHeight * 0.4, {
+          count: 70,
+          colors: [POWER_COLORS["chest"] ?? main, "#e8b84a", "#ffffff"],
+          speed: 800,
+          shape: "coin",
+          size: 6,
+          life: 1.2,
+          angle: -Math.PI / 2,
+          spread: Math.PI,
+        });
+        if (e.loot === "NUKE") {
+          setTimeout(() => {
+            whiteFlash(0.6, 500);
+            shakeScreen(34, 700);
+            flashBoss();
+            hype("KABOOM", POWER_COLORS["bomb"] ?? error, 3.2);
+          }, 900);
+        }
+        break;
+      case "bounty":
+        sfx.bounty();
+        showBanner({
+          title: `BOUNTY: ${e.bounty.name}`,
+          sub: `${e.bounty.text}. reward: ${e.bounty.rewardText}`,
+          tone: "text",
+          ms: 2000,
+        });
+        break;
+      case "bountyWin":
+        sfx.bountyWin();
+        shout("BOUNTY CLAIMED", main, 4.5);
+        hype(e.bounty.rewardText.toUpperCase(), pick(palette()) ?? main, 2.6);
+        colorPulse(main, 0.45);
+        whiteFlash(0.3, 300);
+        particles?.burst(window.innerWidth / 2, window.innerHeight * 0.3, {
+          count: 120,
+          colors: palette(),
+          speed: 900,
+          shape: pick(currentVibe().particles) ?? "star",
+          size: 6,
+          life: 1.2,
+        });
+        break;
+      case "bountyFail":
+        sfx.bountyFail();
+        float("bounty failed", "sub", true, 10);
+        break;
+      case "wave":
+        sfx.wave();
+        showBanner(
+          {
+            title: `MINION WAVE x${e.count}`,
+            sub: "type clean words to squash them. the boss hides behind them",
+            tone: "error",
+            ms: 1800,
+          },
+          true,
+        );
+        shakeScreen(14, 400);
+        colorPulse(error, 0.35);
+        break;
+      case "minionKill":
+        sfx.squish();
+        float(e.left > 0 ? `squashed! ${e.left} left` : "squashed!", "main");
+        hitBurst(boss.x + (Math.random() - 0.5) * 90, boss.y - 30, 26, 600);
+        shakeScreen(7, 160);
+        break;
+      case "minionBite":
+        sfx.bite();
+        float(`-${e.damage}`, "error", false, 60);
+        break;
+      case "waveClear":
+        sfx.kill();
+        shout(`WAVE CLEARED -${e.damage}`, main, 4.5);
+        whiteFlash(0.4, 400);
+        shakeScreen(26, 600);
+        flashBoss();
+        particles?.burst(boss.x, boss.y, {
+          count: 200,
+          colors: palette(),
+          speed: 900,
+          shape: "triangle",
+          size: 6,
+          life: 1.1,
+        });
+        break;
+      case "overtime":
+        sfx.alarm();
+        shout(`ENRAGE x${e.stacks}`, error, 4.5);
+        say(bossFight.boss().lines.attack, true);
+        colorPulse(error, 0.5);
+        shakeScreen(18, 500);
+        break;
+      case "heat":
+        sfx.alarm();
+        showBanner({
+          title: `HEAT ${e.level}`,
+          sub: "the bosses hit harder and faster now",
+          tone: "error",
+          ms: 1600,
+        });
+        colorPulse(error, 0.4);
+        break;
       case "dead":
         stopChargePulse();
         stopMusic();
@@ -1120,7 +1245,7 @@ function BossFightHud(): JSXElement {
       if (!bossFight.started() || !isTestActive()) return;
       const base = [0.08, 0.11, 0.15, 0.2][intensity] ?? 0.08;
       colorPulse(paletteColor(), base * (downbeat ? 1.6 : 1));
-      background?.ring();
+      background?.beat(downbeat);
       punch(downbeat ? 1.025 : 1.012, 150);
       shakeScreen(downbeat ? 10 : 4, 130);
     });
@@ -1171,6 +1296,15 @@ function BossFightHud(): JSXElement {
   const fever = (): boolean => bossFight.feverUntil() > now();
   const frenzy = (): boolean => bossFight.frenzyUntil() > now();
   const frozen = (): boolean => bossFight.frozenUntil() > now();
+  // time based, so they follow the HUD clock
+  const overtimeStacks = (): number => {
+    void now();
+    return bossFight.overtime();
+  };
+  const heatLevel = (): number => {
+    void now();
+    return bossFight.heat();
+  };
   const secondsLeft = (until: number): number =>
     Math.max(0, Math.ceil((until - now()) / 1000));
   const chargeLeftPct = (): number => {
@@ -1214,6 +1348,11 @@ function BossFightHud(): JSXElement {
         fever() && "outline-2 outline-main",
       )}
       data-ui-element="bossFightHud"
+      style={{
+        "background-color": flashing()
+          ? undefined
+          : `color-mix(in srgb, ${vibe().colors[0]} 9%, var(--sub-alt-color))`,
+      }}
     >
       {/* boss portrait */}
       <div class="relative size-24">
@@ -1241,6 +1380,22 @@ function BossFightHud(): JSXElement {
         <For each={floaters()}>{(f) => <FloatingNumber floater={f} />}</For>
         <Show when={taunt()} keyed>
           {(line) => <TauntBubble text={line} />}
+        </Show>
+        <Show when={bossFight.minions() > 0}>
+          <div class="gt-minion-orbit pointer-events-none absolute inset-0">
+            <For each={Array.from({ length: bossFight.minions() })}>
+              {(_, i) => (
+                <i
+                  class="fas fa-bug gt-minion absolute text-lg text-error"
+                  style={{
+                    left: `${50 + Math.cos((i() / bossFight.minionsMax()) * Math.PI * 2) * 72}%`,
+                    top: `${50 + Math.sin((i() / bossFight.minionsMax()) * Math.PI * 2) * 72}%`,
+                    "animation-delay": `${i() * -0.15}s`,
+                  }}
+                ></i>
+              )}
+            </For>
+          </div>
         </Show>
       </div>
 
@@ -1423,6 +1578,43 @@ function BossFightHud(): JSXElement {
         >
           <i class="fas fa-fw fa-palette"></i> {vibe().name}
         </span>
+        <Show when={bossFight.bounty()} keyed>
+          {(b) => (
+            <span
+              class="relative overflow-hidden rounded bg-text px-2 py-0.5 text-bg"
+              title={`${b.text}. reward: ${b.rewardText}`}
+            >
+              <span
+                class="absolute inset-y-0 left-0 bg-main/60"
+                style={{ width: `${(b.progress / b.goal) * 100}%` }}
+              ></span>
+              <span class="relative">
+                <i class="fas fa-fw fa-crosshairs"></i> {b.name}
+                <Show when={b.goal > 1}>
+                  {" "}
+                  {b.progress}/{b.goal}
+                </Show>{" "}
+                {secondsLeft(b.until)}s → {b.rewardText}
+              </span>
+            </span>
+          )}
+        </Show>
+        <Show when={bossFight.minions() > 0}>
+          <span class="rounded bg-error px-2 py-0.5 text-bg">
+            <i class="fas fa-fw fa-bug"></i> {bossFight.minions()} minions: boss
+            takes half damage
+          </span>
+        </Show>
+        <Show when={overtimeStacks() > 0}>
+          <span class="rounded bg-error px-2 py-0.5 text-bg">
+            <i class="fas fa-fw fa-angry"></i> ENRAGE x{overtimeStacks()}
+          </span>
+        </Show>
+        <Show when={heatLevel() > 0}>
+          <span class="rounded bg-error/70 px-2 py-0.5 text-bg">
+            <i class="fas fa-fw fa-thermometer-full"></i> heat {heatLevel()}
+          </span>
+        </Show>
         <Show when={bossFight.jamUntil() > now()}>
           <span class="rounded bg-error px-2 py-0.5 text-bg">
             <i class="fas fa-fw fa-ban"></i> JAMMED{" "}

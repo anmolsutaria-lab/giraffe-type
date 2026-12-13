@@ -170,7 +170,7 @@ function FeaturedMode(props: { mode: Gamemode }): JSXElement {
 
         <div class="grid gap-3">
           <div class="text-sm text-sub">power words</div>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
             <For each={Object.entries(POWER_WORDS)}>
               {([_kind, info]) => (
                 <div class="grid gap-1 rounded-lg bg-bg p-3">

@@ -256,6 +256,42 @@ export const sfx = {
     noise({ dur: 0.3, vol: 0.3, freq: 8000 });
     tone(1760, { dur: 0.25, type: "triangle", vol: 0.1, slideTo: 440 });
   },
+  chest(): void {
+    noise({ dur: 0.15, vol: 0.2, freq: 2500, filterType: "bandpass" });
+    [784, 988, 1175, 1568, 1976].forEach((f, i) => {
+      tone(f, { dur: 0.1, type: "triangle", vol: 0.1, delay: 0.05 + i * 0.04 });
+    });
+  },
+  bounty(): void {
+    tone(587, { dur: 0.1, type: "square", vol: 0.07 });
+    tone(880, { dur: 0.18, type: "square", vol: 0.07, delay: 0.1 });
+  },
+  bountyWin(): void {
+    [523, 659, 784, 1047, 784, 1047].forEach((f, i) => {
+      tone(f, { dur: 0.12, type: "square", vol: 0.07, delay: i * 0.07 });
+    });
+  },
+  bountyFail(): void {
+    tone(330, { dur: 0.3, type: "triangle", vol: 0.1, slideTo: 165 });
+  },
+  wave(): void {
+    [0, 0.18, 0.36].forEach((d) => {
+      tone(180, { dur: 0.14, type: "sawtooth", vol: 0.09, delay: d });
+    });
+  },
+  squish(): void {
+    tone(620, { dur: 0.09, type: "sine", vol: 0.16, slideTo: 140 });
+    noise({ dur: 0.06, vol: 0.12, freq: 1800 });
+  },
+  bite(): void {
+    tone(160, { dur: 0.08, type: "square", vol: 0.06, slideTo: 110 });
+  },
+  alarm(): void {
+    [0, 0.22].forEach((d) => {
+      tone(880, { dur: 0.18, type: "sawtooth", vol: 0.07, delay: d });
+      tone(660, { dur: 0.18, type: "sawtooth", vol: 0.07, delay: d + 0.11 });
+    });
+  },
 };
 
 // ---- procedural soundtrack: layers in with intensity (0-3)
