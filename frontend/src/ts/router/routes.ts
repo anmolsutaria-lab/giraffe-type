@@ -19,6 +19,7 @@ import { UserDataLoadError } from "../utils/user-data-load-error";
 import { PageSwitcher } from "../components/core/PageSwitcher";
 import { AboutPage } from "../components/pages/AboutPage";
 import { GamemodesPage } from "../components/pages/gamemodes/GamemodesPage";
+import { InvadersPage } from "../components/pages/invaders/InvadersPage";
 import { AccountSettingsPage } from "../components/pages/account-settings/AccountSettingsPage";
 import { AccountPage } from "../components/pages/account/AccountPage";
 import { FriendsPage } from "../components/pages/connections/FriendsPage";
@@ -60,6 +61,7 @@ export type PageName =
   | "test"
   | "about"
   | "gamemodes"
+  | "invaders"
   | "settings"
   | "account"
   | "login"
@@ -291,6 +293,13 @@ const gamemodes = createRoute({
   component: createRouterPage(GamemodesPage),
 });
 
+const invaders = createRoute({
+  getParentRoute: () => userDataRoute,
+  path: "/invaders",
+  staticData: { page: "invaders" },
+  component: createRouterPage(InvadersPage),
+});
+
 const settings = createRoute({
   getParentRoute: () => userDataRoute,
   path: "/settings",
@@ -433,6 +442,7 @@ export const routeTree = root.addChildren([
     leaderboards,
     about,
     gamemodes,
+    invaders,
     settings,
     login,
     account,

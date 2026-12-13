@@ -28,6 +28,7 @@ import {
 import { cn } from "../../../utils/cn";
 import { Button } from "../../common/Button";
 import { H2 } from "../../common/Headers";
+import { getInvadersBest, gradeFor as invadersGrade } from "../invaders/game";
 import { BossPortrait } from "../test/BossPortrait";
 
 function isActive(mode: Gamemode): boolean {
@@ -35,6 +36,10 @@ function isActive(mode: Gamemode): boolean {
 }
 
 function play(mode: Gamemode): void {
+  if (mode.status === "standalone") {
+    void navigate({ to: "/invaders" });
+    return;
+  }
   if (mode.status !== "playable") return;
   // one game mode at a time, regular funboxes can stay on
   const others = getConfig.funbox.filter((it) => !isGamemodeFunbox(it));
@@ -54,7 +59,7 @@ function stop(mode: Gamemode): void {
 }
 
 export function GamemodesPage(): JSXElement {
-  const playable = GAMEMODES.filter((it) => it.status === "playable");
+  const playable = GAMEMODES.filter((it) => it.status !== "soon");
   const soon = GAMEMODES.filter((it) => it.status === "soon");
 
   return (
@@ -103,6 +108,19 @@ function FeaturedMode(props: { mode: Gamemode }): JSXElement {
           <div class="text-3xl text-text">{props.mode.title}</div>
           <div class="text-sub">{props.mode.tagline}</div>
         </div>
+        <Show when={props.mode.id === "invaders" && getInvadersBest() > 0}>
+          <div class="grid rounded-lg bg-bg px-4 py-2 text-center">
+            <span class="text-xs text-sub">
+              <i class="fas fa-fw fa-trophy"></i> best
+            </span>
+            <span class="text-xl text-main tabular-nums">
+              {getInvadersBest()}{" "}
+              <span class="text-sm text-sub">
+                {invadersGrade(getInvadersBest())}
+              </span>
+            </span>
+          </div>
+        </Show>
         <Show when={props.mode.id === "landmines" && getLandminesBest() > 0}>
           <div class="grid rounded-lg bg-bg px-4 py-2 text-center">
             <span class="text-xs text-sub">

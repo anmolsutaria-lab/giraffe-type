@@ -10,9 +10,34 @@ export type Gamemode = {
   tagline: string;
   icon: string;
   rules: string[];
-} & ({ status: "playable"; funbox: FunboxName } | { status: "soon" });
+} & (
+  | { status: "playable"; funbox: FunboxName }
+  /** its own page instead of the typing test */
+  | { status: "standalone"; route: string }
+  | { status: "soon" }
+);
 
 export const GAMEMODES: Gamemode[] = [
+  {
+    id: "invaders",
+    status: "standalone",
+    route: "/invaders",
+    title: "word invaders",
+    tagline: "they fly at you. you type them out of the sky.",
+    icon: "fa-space-shuttle",
+    rules: [
+      "a whole new game: enemies carry words and fly at your ship. type a word to shoot it down",
+      "type a first letter to lock on, every correct letter is a shot. backspace drops your target",
+      "if one reaches the bottom line you lose a heart. 3 hearts to start",
+      "13 enemy types: scouts, tanks, splitters, shielded, kamikazes, zigzags, bombers, phantoms, scramblers, medics, snipers, gold ships",
+      "a boss every 5th wave: the mothership, the hydra, the laser core (type the blue word to deflect its beam) and the glitch",
+      "16 wave mutators: reverse gravity, fog, blackout, giants, meteor shower, hyperspeed, swarm, chaos...",
+      "between waves a shop: type an upgrade's word to buy it. 16 upgrades like auto turret, wingman, chain lightning, spread shot",
+      "pickups ride on enemies: bombs, freeze, rapid fire, shields, nukes, slow-mo, coins, hearts",
+      "enter fires a bomb, space fires the overdrive laser when the meter is full",
+      "combo up to 6x, FEVER every 30 combo, kill streaks up to ANNIHILATION",
+    ],
+  },
   {
     id: "boss_fight",
     status: "playable",
