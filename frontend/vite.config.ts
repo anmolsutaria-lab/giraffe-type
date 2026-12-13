@@ -9,6 +9,7 @@ import {
 import path from "node:path";
 import injectHTML from "vite-plugin-html-inject";
 import childProcess from "child_process";
+import { existsSync } from "node:fs";
 import autoprefixer from "autoprefixer";
 import { Fonts } from "./src/ts/constants/fonts";
 import { fontawesomeSubset } from "./vite-plugins/fontawesome-subset";
@@ -159,7 +160,9 @@ function getPlugins({
         runtimeCaching: [
           {
             urlPattern: (options) => {
-              const isApi = options.url.hostname === "api.monkeytype.com";
+              const isApi =
+                options.url.hostname === "api.monkeytype.com" ||
+                options.url.pathname.startsWith("/api/");
               return options.sameOrigin && !isApi;
             },
             handler: "NetworkFirst",
@@ -358,7 +361,16 @@ export default defineConfig(({ mode }): UserConfig => {
           : [
               {
                 find: /\/constants\/firebase-config$/,
-                replacement: "/constants/firebase-config-live",
+                // the live config is gitignored, fall back to the blank example
+                // so hosted builds (eg. vercel) work without firebase auth
+                replacement: existsSync(
+                  path.resolve(
+                    __dirname,
+                    "src/ts/constants/firebase-config-live.ts",
+                  ),
+                )
+                  ? "/constants/firebase-config-live"
+                  : "/constants/firebase-config-example",
               },
             ]),
       ],

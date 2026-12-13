@@ -29,3 +29,12 @@ The default theme is `giraffe`: dark green-black background with a muted sage ac
 4. Run `pnpm dev-fe` and open http://localhost:3000.
 
 The "auth provider failed" and "backend not running" warnings are expected, since this setup skips the backend.
+
+## Deploy on Vercel
+
+`vercel.json` deploys the frontend only (no backend, so no accounts or leaderboards).
+
+1. Import the repo on Vercel.
+2. In the project settings, set Node.js to 24.x.
+3. Add the env var `RECAPTCHA_SITE_KEY`. Google's public test key works: `6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI`.
+4. Deploy.
