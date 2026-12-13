@@ -3,6 +3,7 @@ import {
   createSignal,
   For,
   JSXElement,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -10,18 +11,25 @@ import {
 import { Portal } from "solid-js/web";
 
 import { textInsertedEvent } from "../../../input/helpers/after-input";
-import { getAppliedFunboxes } from "../../../states/test";
+import { getAppliedFunboxes, mainCaretPosition } from "../../../states/test";
 import {
   BossDef,
   bossFight,
   bossFightEvent,
   bossFightInput,
+  bossFightPowerWord,
   bossFightTick,
   comboMultiplier,
   getBossFightDeathReason,
+  POWER_WORDS,
+  RELICS,
 } from "../../../test/engine/funbox/boss-fight";
+import { getTestId } from "../../../test/engine/state";
 import { fail } from "../../../test/test-logic";
 import { cn } from "../../../utils/cn";
+import { ParticleLayer } from "./boss-fight/particles";
+import { PowerWords } from "./boss-fight/power-words";
+import { muted, setMuted, sfx } from "./boss-fight/sfx";
 import { BossPortrait } from "./BossPortrait";
 
 const reducedMotion = (): boolean =>
@@ -36,6 +44,23 @@ function animate(
   return el.animate(frames, options);
 }
 
+function pick<T>(list: T[]): T | undefined {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function cssVar(name: string, fallback: string): string {
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
+  return value === "" ? fallback : value;
+}
+
+const POWER_COLORS: Record<string, string> = Object.fromEntries(
+  Object.entries(POWER_WORDS).map(([kind, info]) => [kind, info.color]),
+);
+
+const BODY_FLAGS = ["data-gt-fever", "data-gt-quake", "data-gt-dizzy"];
+
 /** HUD + effects for the boss fight game mode. */
 export function BossFight(): JSXElement {
   return (
@@ -45,16 +70,20 @@ export function BossFight(): JSXElement {
   );
 }
 
+type Tone = "text" | "main" | "error" | "sub";
+
 type Floater = {
   id: number;
   text: string;
   x: number;
   y: number;
-  tone: "text" | "main" | "error" | "sub";
+  tone: Tone;
   big: boolean;
 };
 
-type Banner = { title: string; sub: string; tone: "main" | "error" | "text" };
+type Banner = { title: string; sub: string; tone: Tone; ms: number };
+
+type Announce = { id: number; text: string; color: string; size: number };
 
 function BossFightHud(): JSXElement {
   let hudRef: HTMLDivElement | undefined;
@@ -62,14 +91,27 @@ function BossFightHud(): JSXElement {
   let bossBarRef: HTMLDivElement | undefined;
   let comboRef: HTMLDivElement | undefined;
   let vignetteRef: HTMLDivElement | undefined;
+  let canvasRef: HTMLCanvasElement | undefined;
+  let particles: ParticleLayer | undefined;
 
   const [now, setNow] = createSignal(performance.now());
   const [floaters, setFloaters] = createSignal<Floater[]>([]);
   const [banner, setBanner] = createSignal<Banner | null>(null);
+  const [announce, setAnnounce] = createSignal<Announce | null>(null);
+  const [taunt, setTaunt] = createSignal<string | null>(null);
   const [flashing, setFlashing] = createSignal(false);
+  const [shownScore, setShownScore] = createSignal(0);
   let floaterId = 0;
+  let announceId = 0;
+  let bannerQueue: Banner[] = [];
   let bannerTimeout: ReturnType<typeof setTimeout> | undefined;
+  let announceTimeout: ReturnType<typeof setTimeout> | undefined;
+  let tauntTimeout: ReturnType<typeof setTimeout> | undefined;
+  let lastTauntAt = 0;
+  let saidHurt = false;
   let chargePulse: Animation | undefined;
+  const chaosTimeouts: ReturnType<typeof setTimeout>[] = [];
+
   // the portrait keeps the dying boss until its death animation is over
   const [portraitBoss, setPortraitBoss] = createSignal<BossDef>(
     bossFight.boss(),
@@ -83,18 +125,21 @@ function BossFightHud(): JSXElement {
 
   const typingTest = (): HTMLElement | null =>
     hudRef?.closest<HTMLElement>("#typingTest") ?? null;
+  const powerWords = new PowerWords(typingTest);
 
-  const float = (
-    text: string,
-    tone: Floater["tone"],
-    big = false,
-    spread = 40,
-  ): void => {
+  const bossCenter = (): { x: number; y: number } => {
+    const r = portraitRef?.getBoundingClientRect();
+    if (!r) return { x: window.innerWidth / 2, y: 200 };
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+
+  // ---- visual helpers
+
+  const float = (text: string, tone: Tone, big = false, spread = 40): void => {
     const id = ++floaterId;
     const x = 50 + (Math.random() - 0.5) * spread * 2;
     // start above the boss so numbers never sit on its face
     const y = -12 - Math.random() * 14;
-    // keep it readable when typing fast
     setFloaters((f) => [
       ...f.slice(big ? -7 : -5),
       { id, text, x, y, tone, big },
@@ -102,10 +147,36 @@ function BossFightHud(): JSXElement {
     setTimeout(() => setFloaters((f) => f.filter((it) => it.id !== id)), 900);
   };
 
-  const showBanner = (b: Banner, ms = 1600): void => {
-    clearTimeout(bannerTimeout);
-    setBanner(b);
-    bannerTimeout = setTimeout(() => setBanner(null), ms);
+  const nextBanner = (): void => {
+    const next = bannerQueue.shift();
+    setBanner(next ?? null);
+    bannerTimeout = next ? setTimeout(nextBanner, next.ms) : undefined;
+  };
+  const showBanner = (b: Banner, urgent = false): void => {
+    if (urgent) {
+      bannerQueue = [];
+      clearTimeout(bannerTimeout);
+      bannerTimeout = undefined;
+    }
+    bannerQueue.push(b);
+    if (bannerTimeout === undefined) nextBanner();
+  };
+
+  const shout = (text: string, color: string, size = 4): void => {
+    clearTimeout(announceTimeout);
+    setAnnounce({ id: ++announceId, text, color, size });
+    announceTimeout = setTimeout(() => setAnnounce(null), 1100);
+  };
+
+  const say = (lines: string[], force = false): void => {
+    const t = performance.now();
+    if (!force && t - lastTauntAt < 2500) return;
+    const line = pick(lines);
+    if (line === undefined) return;
+    lastTauntAt = t;
+    clearTimeout(tauntTimeout);
+    setTaunt(line);
+    tauntTimeout = setTimeout(() => setTaunt(null), 2200);
   };
 
   const shakeScreen = (strength: number, ms = 300): void => {
@@ -124,15 +195,48 @@ function BossFightHud(): JSXElement {
     );
   };
 
+  const punch = (scale: number, ms = 220): void => {
+    animate(
+      hudRef,
+      [
+        { transform: "scale(1)" },
+        { transform: `scale(${scale})` },
+        { transform: "scale(1)" },
+      ],
+      { duration: ms, easing: "ease-out" },
+    );
+  };
+
   const flashBoss = (): void => {
     animate(
       portraitRef,
       [
-        { filter: "brightness(1.9)", transform: "scale(0.94)" },
+        { filter: "brightness(2)", transform: "scale(0.92)" },
         { filter: "brightness(1)", transform: "scale(1)" },
       ],
       { duration: 140, easing: "ease-out" },
     );
+  };
+
+  const sparksAt = (
+    x: number,
+    y: number,
+    count: number,
+    colors: string[],
+    speed = 450,
+  ): void => {
+    particles?.burst(x, y, { count, colors, speed, size: 4, life: 0.5 });
+  };
+
+  const bodyFlag = (name: string, ms: number): void => {
+    document.body.setAttribute(name, "");
+    chaosTimeouts.push(
+      setTimeout(() => document.body.removeAttribute(name), ms),
+    );
+  };
+
+  const clearBodyFlags = (): void => {
+    for (const name of BODY_FLAGS) document.body.removeAttribute(name);
   };
 
   const stopChargePulse = (): void => {
@@ -140,40 +244,119 @@ function BossFightHud(): JSXElement {
     chargePulse = undefined;
   };
 
-  // input + timers
-  const unsubscribeInput = textInsertedEvent.subscribe((correct) => {
-    if (!bossFightInput(correct)) return;
+  // ---- input + timers
+
+  const failRun = (): void => {
     // let the current input event finish before ending the test
     setTimeout(() => fail(getBossFightDeathReason()), 0);
+  };
+
+  const unsubscribeInput = textInsertedEvent.subscribe((correct) => {
+    if (!correct) powerWords.onTypo();
+    if (bossFightInput(correct)) failRun();
   });
+
   const interval = setInterval(() => {
     setNow(performance.now());
-    if (bossFightTick()) {
-      setTimeout(() => fail(getBossFightDeathReason()), 0);
+    if (bossFightTick()) failRun();
+
+    const earnedList = powerWords.update(
+      bossFight.playerHp() <= bossFight.playerMaxHp * 0.4,
+    );
+    for (const earned of earnedList) {
+      const color = POWER_COLORS[earned.kind] ?? "#ffffff";
+      if (earned.rect) {
+        particles?.burst(
+          earned.rect.left + earned.rect.width / 2,
+          earned.rect.top + earned.rect.height / 2,
+          {
+            count: earned.kind === "bomb" ? 70 : 40,
+            colors: [color, "#ffffff"],
+            speed: earned.kind === "bomb" ? 700 : 450,
+            shape: earned.kind === "gold" ? "coin" : "square",
+            size: 6,
+            life: 0.9,
+          },
+        );
+      }
+      bossFightPowerWord(earned.kind);
+    }
+
+    // rolling score counter
+    const target = bossFight.score();
+    const shown = shownScore();
+    if (shown !== target) {
+      const step = Math.max(1, Math.ceil((target - shown) * 0.25));
+      setShownScore(shown + step > target ? target : shown + step);
     }
   }, 50);
 
+  // a new test resets the run's visuals
+  createEffect(
+    on(
+      getTestId,
+      () => {
+        powerWords.reset();
+        particles?.clear();
+        bannerQueue = [];
+        clearTimeout(bannerTimeout);
+        bannerTimeout = undefined;
+        setBanner(null);
+        setAnnounce(null);
+        setTaunt(null);
+        setShownScore(0);
+        saidHurt = false;
+        stopChargePulse();
+        clearBodyFlags();
+      },
+      { defer: true },
+    ),
+  );
+
+  // ---- game events
+
   const unsubscribeEvents = bossFightEvent.subscribe((e) => {
+    const main = cssVar("--main-color", "#7fb069");
+    const text = cssVar("--text-color", "#d3dbd4");
+    const error = cssVar("--error-color", "#c9594b");
+    const boss = bossCenter();
+
     switch (e.type) {
-      case "hit":
+      case "hit": {
+        sfx.hit(bossFight.combo());
         if (bossFight.combo() % 3 === 0) flashBoss();
         float(`${e.damage}`, e.shielded ? "sub" : "text");
+        sparksAt(boss.x, boss.y, 3, [bossFight.boss().color, text], 350);
+        const caret = mainCaretPosition();
+        if (caret && performance.now() < bossFight.feverUntil()) {
+          sparksAt(caret.x - window.scrollX, caret.y - window.scrollY, 4, [
+            main,
+          ]);
+        }
         if (bossFight.combo() % 5 === 0) {
           animate(
             comboRef,
             [
               { transform: "scale(1)" },
-              { transform: "scale(1.15)" },
+              { transform: "scale(1.2)" },
               { transform: "scale(1)" },
             ],
             { duration: 160, easing: "ease-out" },
           );
         }
+        if (!saidHurt && bossFight.bossHp() < bossFight.maxHp() * 0.35) {
+          saidHurt = true;
+          say(bossFight.boss().lines.hurt, true);
+        }
         break;
+      }
       case "crit":
+        sfx.crit();
         flashBoss();
         float(`CRIT ${e.damage}`, "main", true, 20);
-        shakeScreen(4, 200);
+        sparksAt(boss.x, boss.y, 22, [main, text, bossFight.boss().color], 650);
+        shakeScreen(5, 220);
+        punch(1.015);
         animate(
           bossBarRef,
           [
@@ -185,38 +368,54 @@ function BossFightHud(): JSXElement {
         );
         break;
       case "typo":
+        sfx.typo();
         float(`-${e.damage}`, "error");
         setFlashing(true);
         setTimeout(() => setFlashing(false), 120);
         if (e.brokenCombo >= 10) {
           float(`combo lost (${e.brokenCombo})`, "error", false, 10);
         }
+        if (Math.random() < 0.3) say(bossFight.boss().lines.typo);
+        break;
+      case "insured":
+        sfx.block(false);
+        float(`combo saved (${e.combo})`, "main", true, 10);
         break;
       case "charge":
+        sfx.charge(e.barrage);
         chargePulse?.cancel();
         chargePulse = animate(
           portraitRef,
           [
             { transform: "scale(1) rotate(0deg)" },
-            { transform: "scale(1.08) rotate(-3deg)" },
+            { transform: "scale(1.1) rotate(-4deg)" },
             { transform: "scale(1) rotate(0deg)" },
           ],
-          { duration: 420, iterations: Infinity },
+          { duration: e.barrage ? 220 : 420, iterations: Infinity },
         );
+        say(bossFight.boss().lines.attack, true);
         break;
       case "blocked":
         stopChargePulse();
+        sfx.block(e.perfect);
         showBanner(
-          { title: "BLOCKED", sub: `countered for ${e.damage}`, tone: "main" },
-          1000,
+          {
+            title: e.perfect ? "PERFECT BLOCK" : "BLOCKED",
+            sub: `countered for ${e.damage}`,
+            tone: "main",
+            ms: 900,
+          },
+          true,
         );
         flashBoss();
         float(`${e.damage}`, "main", true, 10);
+        sparksAt(boss.x, boss.y, e.perfect ? 40 : 18, [main, text], 600);
+        if (e.perfect) punch(1.03);
         animate(
           portraitRef,
           [
             { transform: "translateX(0) rotate(0deg)" },
-            { transform: "translateX(-14px) rotate(-10deg)" },
+            { transform: "translateX(-16px) rotate(-12deg)" },
             { transform: "translateX(0) rotate(0deg)" },
           ],
           { duration: 350, easing: "ease-out" },
@@ -224,16 +423,17 @@ function BossFightHud(): JSXElement {
         break;
       case "attacked":
         stopChargePulse();
+        sfx.attacked();
         animate(
           portraitRef,
           [
             { transform: "scale(1) translateY(0)" },
-            { transform: "scale(1.35) translateY(14px)" },
+            { transform: "scale(1.4) translateY(16px)" },
             { transform: "scale(1) translateY(0)" },
           ],
           { duration: 320, easing: "ease-in-out" },
         );
-        shakeScreen(12, 420);
+        shakeScreen(bossFight.barrage() ? 7 : 14, 420);
         animate(vignetteRef, [{ opacity: 1 }, { opacity: 0 }], {
           duration: 600,
           easing: "ease-out",
@@ -246,57 +446,159 @@ function BossFightHud(): JSXElement {
                 ? `${bossFight.name()} healed ${e.healed}`
                 : "should've blocked that",
             tone: "error",
+            ms: 900,
           },
-          1100,
+          true,
         );
+        if (e.boss.chaos === "quake") bodyFlag("data-gt-quake", 2200);
+        if (e.boss.chaos === "dizzy") bodyFlag("data-gt-dizzy", 3000);
         break;
       case "shieldBreak":
-        showBanner(
-          { title: "SHIELD BROKEN", sub: "full damage now", tone: "main" },
-          1100,
-        );
+        sfx.shieldBreak();
+        showBanner({
+          title: "SHIELD BROKEN",
+          sub: "full damage now",
+          tone: "main",
+          ms: 1000,
+        });
+        sparksAt(boss.x, boss.y, 30, [text, "#ffffff"], 700);
         shakeScreen(6, 250);
         break;
       case "rage":
+        sfx.rage();
+        shout("ENRAGED", error, 4);
+        shakeScreen(9, 350);
+        break;
+      case "combo": {
+        const tier =
+          e.combo >= 100 ? 6 : e.combo >= 50 ? 4 : e.combo >= 25 ? 2 : 0;
+        if (e.name !== "FEVER") {
+          sfx.combo(tier);
+          shout(
+            `${e.combo} ${e.name}`,
+            e.combo >= 50 ? main : text,
+            3 + tier / 2,
+          );
+        }
+        break;
+      }
+      case "fever":
+        sfx.fever();
+        shout("FEVER", main, 6);
+        punch(1.04, 300);
+        document.body.setAttribute("data-gt-fever", "");
+        sparksAt(boss.x, boss.y, 60, [main, text], 800);
+        break;
+      case "feverEnd":
+        document.body.removeAttribute("data-gt-fever");
+        break;
+      case "power": {
+        sfx.power(e.kind);
+        const color = POWER_COLORS[e.kind] ?? main;
+        const label: Record<string, string> = {
+          bomb: `BOMB -${e.amount}`,
+          heal: `+${e.amount} HP`,
+          freeze: `FROZEN ${e.amount}s`,
+          frenzy: `FRENZY ${e.amount}s`,
+          gold: `+${e.amount}`,
+        };
+        shout(label[e.kind] ?? e.kind, color, 4);
+        if (e.kind === "bomb") {
+          flashBoss();
+          shakeScreen(12, 400);
+          particles?.burst(boss.x, boss.y, {
+            count: 60,
+            colors: [color, "#ffffff", bossFight.boss().color],
+            speed: 800,
+            shape: "square",
+            size: 6,
+          });
+        }
+        break;
+      }
+      case "relic":
+        sfx.relic();
+        showBanner({
+          title: `${e.relic.name}${e.count > 1 ? ` x${e.count}` : ""}`,
+          sub: `relic: ${e.relic.text}`,
+          tone: "main",
+          ms: 1800,
+        });
+        break;
+      case "revive":
+        sfx.revive();
         showBanner(
-          { title: "ENRAGED", sub: "it's attacking faster", tone: "error" },
-          1300,
+          {
+            title: "SECOND WIND",
+            sub: "back up at 40 hp",
+            tone: "main",
+            ms: 1500,
+          },
+          true,
         );
-        shakeScreen(8, 350);
         break;
       case "kill":
         stopChargePulse();
+        sfx.kill();
+        say(e.boss.lines.death, true);
         animate(
           portraitRef,
           [
             { transform: "scale(1) rotate(0deg)", opacity: 1 },
-            { transform: "scale(1.2) rotate(-8deg)", opacity: 1, offset: 0.3 },
-            { transform: "scale(0) rotate(40deg)", opacity: 0 },
+            {
+              transform: "scale(1.3) rotate(-10deg)",
+              opacity: 1,
+              offset: 0.3,
+            },
+            { transform: "scale(0) rotate(50deg)", opacity: 0 },
           ],
           { duration: 450, easing: "ease-in" },
         );
-        shakeScreen(10, 450);
+        shakeScreen(14, 500);
+        punch(1.05, 350);
+        particles?.burst(boss.x, boss.y, {
+          count: 140,
+          colors: [e.boss.color, main, text, "#ffffff"],
+          speed: 900,
+          shape: "square",
+          size: 7,
+          life: 1.3,
+          gravity: 700,
+        });
+        particles?.burst(boss.x, boss.y, {
+          count: 30,
+          colors: ["#e8b84a", "#f3d27a"],
+          speed: 700,
+          shape: "coin",
+          size: 6,
+          life: 1.4,
+          angle: -Math.PI / 2,
+          spread: Math.PI,
+        });
         showBanner(
           {
             title: `${e.boss.name} defeated`,
             sub: `+${e.bonus} score, +20 hp`,
             tone: "main",
+            ms: 1700,
           },
-          1800,
+          true,
         );
         break;
       case "spawn":
         pendingSpawn = true;
+        saidHurt = false;
         clearTimeout(spawnTimeout);
         spawnTimeout = setTimeout(() => {
           pendingSpawn = false;
           setPortraitBoss(bossFight.boss());
+          say(e.boss.lines.spawn, true);
           animate(
             portraitRef,
             [
               { transform: "translateY(-60px) scale(0.6)", opacity: 0 },
               {
-                transform: "translateY(6px) scale(1.05)",
+                transform: "translateY(6px) scale(1.08)",
                 opacity: 1,
                 offset: 0.7,
               },
@@ -306,13 +608,31 @@ function BossFightHud(): JSXElement {
           );
         }, 450);
         break;
+      case "newBest":
+        sfx.newBest();
+        shout("NEW BEST", main, 5);
+        particles?.burst(window.innerWidth / 2, window.innerHeight * 0.35, {
+          count: 90,
+          colors: [main, text, "#e8b84a"],
+          speed: 900,
+          shape: "square",
+          size: 6,
+          life: 1.4,
+        });
+        break;
       case "dead":
         stopChargePulse();
+        sfx.dead();
         showBanner(
-          { title: "YOU DIED", sub: getBossFightDeathReason(), tone: "error" },
-          4000,
+          {
+            title: "YOU DIED",
+            sub: getBossFightDeathReason(),
+            tone: "error",
+            ms: 4000,
+          },
+          true,
         );
-        shakeScreen(14, 500);
+        shakeScreen(16, 500);
         break;
     }
   });
@@ -327,13 +647,17 @@ function BossFightHud(): JSXElement {
     wrapper.style.filter = bossFight.blurred() ? "blur(5px)" : "";
   });
 
+  const onResize = (): void => particles?.resize();
+
   onMount(() => {
+    if (canvasRef) particles = new ParticleLayer(canvasRef);
+    window.addEventListener("resize", onResize);
     // idle bob on the boss
     animate(
       portraitRef?.firstElementChild ?? undefined,
-      [{ transform: "translateY(0)" }, { transform: "translateY(-4px)" }],
+      [{ transform: "translateY(0)" }, { transform: "translateY(-5px)" }],
       {
-        duration: 900,
+        duration: 850,
         iterations: Infinity,
         direction: "alternate",
         easing: "ease-in-out",
@@ -347,39 +671,76 @@ function BossFightHud(): JSXElement {
     clearInterval(interval);
     clearTimeout(bannerTimeout);
     clearTimeout(spawnTimeout);
+    clearTimeout(announceTimeout);
+    clearTimeout(tauntTimeout);
+    chaosTimeouts.forEach((t) => clearTimeout(t));
+    window.removeEventListener("resize", onResize);
     stopChargePulse();
+    powerWords.reset();
+    clearBodyFlags();
     const wrapper = typingTest()?.querySelector<HTMLElement>(
       '[data-ui-element="wordsWrapper"]',
     );
     if (wrapper) wrapper.style.filter = "";
   });
 
+  // ---- derived view state
+
   const bossPct = (): number =>
     Math.max(0, (bossFight.bossHp() / bossFight.maxHp()) * 100);
   const playerPct = (): number =>
     (bossFight.playerHp() / bossFight.playerMaxHp) * 100;
   const lowHp = (): boolean => playerPct() <= 35;
+  const fever = (): boolean => bossFight.feverUntil() > now();
+  const frenzy = (): boolean => bossFight.frenzyUntil() > now();
+  const frozen = (): boolean => bossFight.frozenUntil() > now();
+  const secondsLeft = (until: number): number =>
+    Math.max(0, Math.ceil((until - now()) / 1000));
   const chargeLeftPct = (): number => {
     if (!bossFight.charging()) return 0;
     const elapsed = now() - bossFight.chargeStart();
     return Math.max(0, 100 - (elapsed / bossFight.chargeMs()) * 100);
   };
-  const nextAttackIn = (): number =>
-    Math.max(0, Math.ceil((bossFight.nextAttackAt() - now()) / 1000));
+  const ownedRelics = (): {
+    name: string;
+    text: string;
+    icon: string;
+    count: number;
+  }[] =>
+    RELICS.flatMap((r) => {
+      const count = bossFight.relics()[r.id];
+      return count > 0 ? [{ ...r, count }] : [];
+    });
+  const comboSize = (): string => {
+    const c = bossFight.combo();
+    if (c >= 100) return "text-6xl";
+    if (c >= 50) return "text-5xl";
+    return "text-4xl";
+  };
+  const damageMult = (): number =>
+    comboMultiplier(bossFight.combo()) * (fever() ? 2 : 1) * (frenzy() ? 2 : 1);
 
   return (
     <div
       ref={(el) => (hudRef = el)}
       class={cn(
-        "relative mb-8 grid grid-cols-[auto_1fr_auto] items-center gap-6 rounded-xl bg-sub-alt p-5 text-base transition-colors select-none",
+        "relative mb-8 grid grid-cols-[auto_1fr_auto] items-center gap-x-6 gap-y-3 rounded-xl bg-sub-alt p-5 text-base transition-colors select-none",
         flashing() && "bg-error/20",
+        fever() && "outline-2 outline-main",
       )}
       data-ui-element="bossFightHud"
     >
       {/* boss portrait */}
       <div class="relative size-24">
         <div ref={(el) => (portraitRef = el)} class="size-full">
-          <div class="size-full">
+          <div
+            class="size-full transition-[filter] duration-300"
+            style={{
+              filter: frozen()
+                ? "hue-rotate(170deg) saturate(0.7) brightness(1.15)"
+                : "",
+            }}
+          >
             <BossPortrait
               boss={portraitBoss()}
               angry={bossFight.charging() || bossFight.raged()}
@@ -388,6 +749,7 @@ function BossFightHud(): JSXElement {
           </div>
         </div>
         <For each={floaters()}>{(f) => <FloatingNumber floater={f} />}</For>
+        <Show when={taunt()}>{(line) => <TauntBubble text={line()} />}</Show>
       </div>
 
       {/* boss info */}
@@ -443,8 +805,29 @@ function BossFightHud(): JSXElement {
                     </span>
                   }
                 >
-                  <i class="fas fa-fw fa-hourglass-half"></i>
-                  <span>next attack in {nextAttackIn()}s</span>
+                  <Show
+                    when={frozen()}
+                    fallback={
+                      <>
+                        <i class="fas fa-fw fa-hourglass-half"></i>
+                        <span>
+                          next attack in{" "}
+                          {Math.max(
+                            0,
+                            Math.ceil(
+                              (bossFight.nextAttackAt() - now()) / 1000,
+                            ),
+                          )}
+                          s
+                        </span>
+                      </>
+                    }
+                  >
+                    <span style={{ color: POWER_COLORS["freeze"] }}>
+                      <i class="fas fa-fw fa-snowflake"></i> frozen for{" "}
+                      {secondsLeft(bossFight.frozenUntil())}s
+                    </span>
+                  </Show>
                   <span class="ml-auto truncate">
                     {bossFight.boss().gimmickText}
                   </span>
@@ -454,8 +837,10 @@ function BossFightHud(): JSXElement {
           >
             <div class="grid h-full grid-cols-[auto_1fr_auto] items-center gap-3 text-sm">
               <span class="text-error">
-                <i class="fas fa-fw fa-exclamation-triangle"></i> attack
-                incoming. type clean to block
+                <i class="fas fa-fw fa-exclamation-triangle"></i>{" "}
+                {bossFight.barrage()
+                  ? "barrage! block fast"
+                  : "attack incoming. type clean to block"}
               </span>
               <div class="h-2 overflow-hidden rounded bg-bg">
                 <div
@@ -481,12 +866,13 @@ function BossFightHud(): JSXElement {
       </div>
 
       {/* player side */}
-      <div class="grid w-44 gap-2">
+      <div class="grid w-48 gap-2">
         <div class="flex items-end justify-between">
           <div
             ref={(el) => (comboRef = el)}
             class={cn(
-              "origin-left text-4xl leading-none tabular-nums",
+              "origin-left leading-none tabular-nums",
+              comboSize(),
               bossFight.combo() >= 15 ? "text-main" : "text-sub",
             )}
           >
@@ -496,14 +882,9 @@ function BossFightHud(): JSXElement {
             combo
             <br />
             <span
-              class={cn(
-                "text-sm",
-                comboMultiplier(bossFight.combo()) > 1
-                  ? "text-main"
-                  : "text-sub",
-              )}
+              class={cn("text-sm", damageMult() > 1 ? "text-main" : "text-sub")}
             >
-              {comboMultiplier(bossFight.combo())}x dmg
+              {damageMult()}x dmg
             </span>
           </div>
         </div>
@@ -520,23 +901,83 @@ function BossFightHud(): JSXElement {
           <span class={cn(lowHp() && "text-error")}>
             <i class="fas fa-fw fa-heart"></i> {bossFight.playerHp()}
           </span>
-          <span>
-            <i class="fas fa-fw fa-star"></i> {bossFight.score()}
+          <span class={cn(fever() && "text-main")}>
+            <i class="fas fa-fw fa-star"></i> {shownScore()}
           </span>
         </div>
       </div>
 
-      {/* banner */}
-      <Show when={banner()}>{(b) => <BannerView banner={b()} />}</Show>
+      {/* status + relics row */}
+      <div class="col-span-3 flex flex-wrap items-center gap-2 text-xs">
+        <Show when={fever()}>
+          <span class="rounded bg-main px-2 py-0.5 text-bg">
+            <i class="fas fa-fw fa-fire"></i> FEVER 2x{" "}
+            {secondsLeft(bossFight.feverUntil())}s
+          </span>
+        </Show>
+        <Show when={frenzy()}>
+          <span
+            class="rounded px-2 py-0.5 text-bg"
+            style={{ background: POWER_COLORS["frenzy"] }}
+          >
+            <i class="fas fa-fw fa-bolt"></i> FRENZY 2x{" "}
+            {secondsLeft(bossFight.frenzyUntil())}s
+          </span>
+        </Show>
+        <For each={ownedRelics()}>
+          {(r) => (
+            <span
+              class="rounded bg-bg px-2 py-0.5 text-text"
+              title={`${r.name}: ${r.text}`}
+            >
+              <i class={cn("fas fa-fw text-main", r.icon)}></i> {r.name}
+              <Show when={r.count > 1}> x{r.count}</Show>
+            </span>
+          )}
+        </For>
+        <Show when={ownedRelics().length === 0 && !fever() && !frenzy()}>
+          <span class="text-sub">
+            kill bosses for relics. type the colored words for power ups.
+          </span>
+        </Show>
+        <span class="ml-auto text-sub tabular-nums">
+          <i class="fas fa-fw fa-trophy"></i> best {bossFight.best()}
+        </span>
+        <button
+          type="button"
+          class="rounded bg-bg px-2 py-0.5 text-sub hover:text-text"
+          title={muted() ? "unmute" : "mute"}
+          onClick={() => setMuted(!muted())}
+        >
+          <i
+            class={cn("fas fa-fw", muted() ? "fa-volume-mute" : "fa-volume-up")}
+          ></i>
+        </button>
+      </div>
 
-      {/* low hp vignette, flashes on hits */}
+      <Show when={banner()}>{(b) => <BannerView banner={b()} />}</Show>
+      <Show when={announce()}>{(a) => <Announcer announce={a()} />}</Show>
+
       <Portal>
+        <canvas
+          ref={(el) => (canvasRef = el)}
+          class="pointer-events-none fixed inset-0 z-50 size-full"
+        ></canvas>
+        {/* low hp vignette, flashes on hits */}
         <div
           ref={(el) => (vignetteRef = el)}
-          class="pointer-events-none fixed inset-0 z-50 transition-opacity duration-500"
+          class="pointer-events-none fixed inset-0 z-40 transition-opacity duration-500"
           style={{
             "box-shadow": "inset 0 0 140px 30px var(--error-color)",
             opacity: lowHp() ? 0.55 : 0,
+          }}
+        ></div>
+        {/* fever frame */}
+        <div
+          class="pointer-events-none fixed inset-0 z-40 transition-opacity duration-300"
+          style={{
+            "box-shadow": "inset 0 0 0 6px var(--main-color)",
+            opacity: fever() ? 1 : 0,
           }}
         ></div>
       </Portal>
@@ -552,7 +993,7 @@ function FloatingNumber(props: { floater: Floater }): JSXElement {
       [
         { transform: "translate(-50%, 0) scale(0.7)", opacity: 0 },
         {
-          transform: "translate(-50%, -14px) scale(1.1)",
+          transform: "translate(-50%, -14px) scale(1.15)",
           opacity: 1,
           offset: 0.2,
         },
@@ -581,6 +1022,68 @@ function FloatingNumber(props: { floater: Floater }): JSXElement {
   );
 }
 
+function TauntBubble(props: { text: string }): JSXElement {
+  let ref: HTMLDivElement | undefined;
+  onMount(() => {
+    animate(
+      ref,
+      [
+        { transform: "scale(0.6)", opacity: 0 },
+        { transform: "scale(1.05)", opacity: 1, offset: 0.7 },
+        { transform: "scale(1)", opacity: 1 },
+      ],
+      { duration: 200, easing: "ease-out" },
+    );
+  });
+  return (
+    <div
+      ref={(el) => (ref = el)}
+      class="pointer-events-none absolute bottom-full left-16 z-20 mb-2 origin-bottom-left rounded-lg rounded-bl-none bg-bg px-3 py-1.5 text-sm whitespace-nowrap text-text shadow-lg"
+    >
+      {props.text}
+    </div>
+  );
+}
+
+function Announcer(props: { announce: Announce }): JSXElement {
+  let ref: HTMLDivElement | undefined;
+  onMount(() => {
+    animate(
+      ref,
+      [
+        { transform: "translate(-50%, 0) scale(2.2)", opacity: 0 },
+        {
+          transform: "translate(-50%, 0) scale(0.95)",
+          opacity: 0.8,
+          offset: 0.25,
+        },
+        {
+          transform: "translate(-50%, 0) scale(1)",
+          opacity: 0.8,
+          offset: 0.75,
+        },
+        { transform: "translate(-50%, -20px) scale(1)", opacity: 0 },
+      ],
+      { duration: 1100, easing: "ease-out", fill: "forwards" },
+    );
+  });
+  return (
+    <div
+      ref={(el) => (ref = el)}
+      class="pointer-events-none absolute top-full left-1/2 z-30 mt-4 whitespace-nowrap"
+      style={{
+        color: props.announce.color,
+        "font-size": `${props.announce.size}rem`,
+        "line-height": "1",
+        transform: "translate(-50%, 0)",
+        "text-shadow": "0 4px 0 var(--bg-color)",
+      }}
+    >
+      {props.announce.text}
+    </div>
+  );
+}
+
 function BannerView(props: { banner: Banner }): JSXElement {
   let ref: HTMLDivElement | undefined;
   onMount(() => {
@@ -604,6 +1107,7 @@ function BannerView(props: { banner: Banner }): JSXElement {
           "text-main": props.banner.tone === "main",
           "text-error": props.banner.tone === "error",
           "text-text": props.banner.tone === "text",
+          "text-sub": props.banner.tone === "sub",
         })}
       >
         {props.banner.title}

@@ -6,28 +6,41 @@ import { isTestActive } from "../state";
 /**
  * Boss fight game mode (runs on the boss_fight funbox).
  *
- * - correct keys hit the boss, scaled by the combo multiplier
- * - typos chip your hp and reset the combo
- * - the boss telegraphs attacks: type `blockKeys` clean keys before the charge
- *   ends to block (and counter), or eat the hit
- * - every boss has a gimmick, after the 5th they loop with more hp and damage
+ * - correct keys hit the boss, scaled by combo, fever, frenzy and relics
+ * - typos chip your hp and reset the combo (unless insured)
+ * - bosses telegraph attacks (single swings or barrages): type clean keys
+ *   before the charge ends to block and counter, fast blocks are perfect
+ * - golden power words in the text trigger bombs, heals, freezes, frenzy, gold
+ * - every kill drops a random relic, relics stack for the rest of the run
+ * - 50 combo starts FEVER: double damage and score
  *
  * Engine only: no DOM, no input imports. The HUD feeds it input and ticks.
  */
 
 export type BossGimmick = "none" | "heal" | "rage" | "blur" | "shield";
+export type BossChaos = "none" | "quake" | "dizzy";
+
+export type BossLines = {
+  spawn: string[];
+  typo: string[];
+  attack: string[];
+  hurt: string[];
+  death: string[];
+};
 
 export type BossDef = {
   name: string;
   title: string;
   gimmick: BossGimmick;
   gimmickText: string;
+  chaos: BossChaos;
   color: string;
   shape: "keycap" | "backspace" | "kraken" | "spike" | "crown";
   attackEveryMs: number;
   chargeMs: number;
   attackDamage: number;
   blockKeys: number;
+  lines: BossLines;
 };
 
 export const BOSSES: BossDef[] = [
@@ -36,61 +49,228 @@ export const BOSSES: BossDef[] = [
     title: "the warm-up",
     gimmick: "none",
     gimmickText: "no tricks, just big hands",
+    chaos: "none",
     color: "#c98a4b",
     shape: "keycap",
     attackEveryMs: 9000,
     chargeMs: 3500,
     attackDamage: 18,
     blockKeys: 10,
+    lines: {
+      spawn: ["i press two keys at once. always.", "en garde, small hands"],
+      typo: ["ha! fat fingered it", "that one was mine", "oops! all typos"],
+      attack: ["FINGER GUNS", "incoming smudge!", "BIG PRESS"],
+      hurt: ["my knuckles!", "okay that stung", "rude"],
+      death: ["tell my thumbs... i loved them"],
+    },
   },
   {
     name: "The Backspace",
     title: "eater of progress",
     gimmick: "heal",
     gimmickText: "heals 15% when its attacks land",
+    chaos: "none",
     color: "#8f7fc0",
     shape: "backspace",
     attackEveryMs: 8000,
     chargeMs: 3200,
     attackDamage: 20,
     blockKeys: 12,
+    lines: {
+      spawn: ["everything you type, i undo", "ctrl+z is my love language"],
+      typo: ["delete that", "erased.", "back to the start"],
+      attack: ["UNDO!", "gimme that progress", "DELETE"],
+      hurt: ["you can't delete ME", "hey i was using that hp"],
+      death: ["ctrl... z... please..."],
+    },
   },
   {
     name: "Caps Lock Kraken",
     title: "LOUD AND ANGRY",
     gimmick: "rage",
     gimmickText: "below half hp it attacks way faster",
+    chaos: "quake",
     color: "#5f93b8",
     shape: "kraken",
     attackEveryMs: 8000,
     chargeMs: 3000,
     attackDamage: 22,
     blockKeys: 12,
+    lines: {
+      spawn: ["WHY IS EVERYONE WHISPERING", "I AM THE KRAKEN. HELLO."],
+      typo: ["LOL", "NICE ONE (NOT)", "TYPO DETECTED"],
+      attack: ["TENTACLE SLAM", "FEEL THE QUAKE", "SHIFT HAPPENS"],
+      hurt: ["OW. LOUDLY.", "THAT WAS RUDE", "STOP IT"],
+      death: ["i'll... use lowercase... next time..."],
+    },
   },
   {
     name: "The Lag Spike",
     title: "now you see it",
     gimmick: "blur",
     gimmickText: "blurs your words while it charges",
+    chaos: "none",
     color: "#b8a24a",
     shape: "spike",
     attackEveryMs: 7500,
     chargeMs: 3200,
     attackDamage: 22,
     blockKeys: 12,
+    lines: {
+      spawn: ["your ping is my playground", "buffering... your doom"],
+      typo: ["packet lost lol", "desync!", "rubber banded"],
+      attack: ["999 MS", "FRAME DROP", "connection unstable"],
+      hurt: ["that hit... registered?", "lag compensation pls"],
+      death: ["disconnected from server"],
+    },
   },
   {
     name: "Lord Typo",
     title: "the final draft",
     gimmick: "shield",
     gimmickText: "shielded until you hit a 20 combo",
+    chaos: "dizzy",
     color: "#c9594b",
     shape: "crown",
     attackEveryMs: 7000,
     chargeMs: 2800,
     attackDamage: 26,
     blockKeys: 14,
+    lines: {
+      spawn: [
+        "kneel before your misteaks",
+        "i am the reason spellcheck exists",
+      ],
+      typo: ["a fine typo, peasant", "teh perfect error", "my kingdom grows"],
+      attack: ["ROYAL DECREE", "BY MY CROWN", "DIZZY DIZZY"],
+      hurt: ["a scratch on the crown!", "guards! GUARDS!"],
+      death: ["the final draft... is yours"],
+    },
   },
+];
+
+export type RelicId =
+  | "sharp"
+  | "vampire"
+  | "thick"
+  | "lucky"
+  | "insurance"
+  | "counter"
+  | "greed"
+  | "secondWind"
+  | "feather"
+  | "hourglass";
+
+export type RelicDef = {
+  id: RelicId;
+  name: string;
+  text: string;
+  icon: string;
+  max: number;
+};
+
+export const RELICS: RelicDef[] = [
+  {
+    id: "sharp",
+    name: "Sharp Keys",
+    text: "+25% damage",
+    icon: "fa-fist-raised",
+    max: 4,
+  },
+  {
+    id: "vampire",
+    name: "Vampire Fangs",
+    text: "heal 1 hp every 10 clean keys",
+    icon: "fa-tint",
+    max: 3,
+  },
+  {
+    id: "thick",
+    name: "Thick Skin",
+    text: "take 20% less damage",
+    icon: "fa-user-shield",
+    max: 3,
+  },
+  {
+    id: "lucky",
+    name: "Lucky Fingers",
+    text: "crits 5 keys sooner",
+    icon: "fa-dice",
+    max: 3,
+  },
+  {
+    id: "insurance",
+    name: "Combo Insurance",
+    text: "1 typo per boss won't break your combo",
+    icon: "fa-umbrella",
+    max: 3,
+  },
+  {
+    id: "counter",
+    name: "Counter Punch",
+    text: "blocks hit back twice as hard",
+    icon: "fa-reply",
+    max: 3,
+  },
+  {
+    id: "greed",
+    name: "Golden Keyboard",
+    text: "+50% score",
+    icon: "fa-coins",
+    max: 4,
+  },
+  {
+    id: "secondWind",
+    name: "Second Wind",
+    text: "survive one killing blow",
+    icon: "fa-heartbeat",
+    max: 2,
+  },
+  {
+    id: "feather",
+    name: "Feather Touch",
+    text: "blocks need 2 fewer keys",
+    icon: "fa-feather-alt",
+    max: 3,
+  },
+  {
+    id: "hourglass",
+    name: "Hourglass",
+    text: "boss attacks charge 20% slower",
+    icon: "fa-hourglass-start",
+    max: 3,
+  },
+];
+
+export type PowerKind = "bomb" | "heal" | "freeze" | "frenzy" | "gold";
+
+export const POWER_WORDS: Record<
+  PowerKind,
+  { label: string; text: string; color: string }
+> = {
+  bomb: {
+    label: "bomb",
+    text: "12% of the boss's max hp, breaks shields",
+    color: "#e07a4f",
+  },
+  heal: { label: "heal", text: "+25 hp", color: "#e083a6" },
+  freeze: {
+    label: "freeze",
+    text: "cancels the attack, boss frozen 8s",
+    color: "#7ec4e0",
+  },
+  frenzy: { label: "frenzy", text: "double damage for 6s", color: "#e0c44f" },
+  gold: { label: "gold", text: "+1000 score", color: "#e8b84a" },
+};
+
+export const COMBO_TIERS: { at: number; name: string }[] = [
+  { at: 10, name: "nice" },
+  { at: 25, name: "great" },
+  { at: 50, name: "FEVER" },
+  { at: 75, name: "insane" },
+  { at: 100, name: "GODLIKE" },
+  { at: 150, name: "UNSTOPPABLE" },
+  { at: 200, name: "TYPING DEITY" },
 ];
 
 const PLAYER_MAX_HP = 100;
@@ -102,51 +282,109 @@ const CRIT_MULT = 4;
 const HEAL_ON_KILL = 20;
 const FIRST_ATTACK_DELAY = 6000;
 const SHIELD_BREAK_COMBO = 20;
-const SHIELD_REDUCTION = 0.2; // shielded hits only deal 20%
-const COUNTER_DAMAGE = 0.08; // a block deals 8% of max hp back
+const SHIELD_REDUCTION = 0.2;
+const COUNTER_DAMAGE = 0.08;
+const FEVER_AT = 50;
+const FEVER_MS = 10000;
+const FRENZY_MS = 6000;
+const FREEZE_MS = 8000;
+const PERFECT_BLOCK = 0.5; // block within the first half of the charge
+const BARRAGE_HITS = 3;
+const BARRAGE_CHARGE_MS = 1500;
+const BARRAGE_KEYS = 5;
+const BEST_KEY = "giraffetype-bossfight-best";
 
 export type BossFightEvent =
   | { type: "hit"; damage: number; shielded: boolean }
   | { type: "crit"; damage: number; shielded: boolean }
   | { type: "typo"; damage: number; brokenCombo: number }
-  | { type: "charge" }
-  | { type: "blocked"; damage: number }
-  | { type: "attacked"; damage: number; healed: number }
+  | { type: "insured"; combo: number }
+  | { type: "charge"; barrage: boolean }
+  | { type: "blocked"; damage: number; perfect: boolean }
+  | { type: "attacked"; damage: number; healed: number; boss: BossDef }
   | { type: "shieldBreak" }
   | { type: "rage" }
+  | { type: "combo"; combo: number; name: string }
+  | { type: "fever"; until: number }
+  | { type: "feverEnd" }
+  | { type: "power"; kind: PowerKind; amount: number }
+  | { type: "relic"; relic: RelicDef; count: number }
+  | { type: "revive" }
   | { type: "kill"; boss: BossDef; bonus: number }
   | { type: "spawn"; boss: BossDef }
+  | { type: "newBest"; score: number }
   | { type: "dead" };
 
 export const bossFightEvent = createEvent<BossFightEvent>();
 
-const s = createRoot(() => {
-  return {
-    level: createSignal(1),
-    bossHp: createSignal(BASE_BOSS_HP),
-    playerHp: createSignal(PLAYER_MAX_HP),
-    combo: createSignal(0),
-    maxCombo: createSignal(0),
-    slain: createSignal(0),
-    score: createSignal(0),
-    blocks: createSignal(0),
-    charging: createSignal(false),
-    chargeStart: createSignal(0),
-    nextAttackAt: createSignal(0),
-    blockProgress: createSignal(0),
-    shield: createSignal(false),
-    raged: createSignal(false),
-    started: createSignal(false),
-  };
-});
+function emptyRelics(): Record<RelicId, number> {
+  return Object.fromEntries(RELICS.map((r) => [r.id, 0])) as Record<
+    RelicId,
+    number
+  >;
+}
+
+function loadBest(): number {
+  try {
+    const value = Number(window.localStorage.getItem(BEST_KEY));
+    return Number.isFinite(value) ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveBest(score: number): void {
+  try {
+    window.localStorage.setItem(BEST_KEY, String(score));
+  } catch {
+    // storage can be unavailable, the best score just won't persist
+  }
+}
+
+const s = createRoot(() => ({
+  level: createSignal(1),
+  bossHp: createSignal(BASE_BOSS_HP),
+  playerHp: createSignal(PLAYER_MAX_HP),
+  combo: createSignal(0),
+  maxCombo: createSignal(0),
+  slain: createSignal(0),
+  score: createSignal(0),
+  blocks: createSignal(0),
+  perfects: createSignal(0),
+  charging: createSignal(false),
+  chargeStart: createSignal(0),
+  barrage: createSignal(false),
+  nextAttackAt: createSignal(0),
+  blockProgress: createSignal(0),
+  shield: createSignal(false),
+  raged: createSignal(false),
+  started: createSignal(false),
+  feverUntil: createSignal(0),
+  frenzyUntil: createSignal(0),
+  frozenUntil: createSignal(0),
+  relics: createSignal<Record<RelicId, number>>(emptyRelics()),
+  best: createSignal(loadBest()),
+}));
 
 let dead = false;
+let barrageLeft = 0;
+let insuranceLeft = 0;
+let cleanKeys = 0;
+let beatBest = false;
+let feverActive = false;
+
+function now(): number {
+  return performance.now();
+}
+
+function relic(id: RelicId): number {
+  return s.relics[0]()[id];
+}
 
 export function bossFor(level: number): BossDef {
   return BOSSES[(level - 1) % BOSSES.length] as BossDef;
 }
 
-/** how many times the boss list has looped (0 on the first run) */
 function loopOf(level: number): number {
   return Math.floor((level - 1) / BOSSES.length);
 }
@@ -162,26 +400,60 @@ export function bossMaxHp(level: number): number {
 }
 
 export function comboMultiplier(combo: number): number {
+  if (combo >= 200) return 5;
+  if (combo >= 100) return 4;
   if (combo >= 50) return 3;
   if (combo >= 30) return 2;
   if (combo >= 15) return 1.5;
   return 1;
 }
 
-function attackDamage(level: number): number {
-  return bossFor(level).attackDamage + loopOf(level) * 6;
+export function gradeFor(score: number): string {
+  if (score >= 25000) return "S+";
+  if (score >= 15000) return "S";
+  if (score >= 8000) return "A";
+  if (score >= 4000) return "B";
+  if (score >= 1500) return "C";
+  return "D";
 }
 
-function chargeMs(level: number, raged: boolean): number {
-  return bossFor(level).chargeMs * (raged ? 0.75 : 1);
+function isFever(t = now()): boolean {
+  return s.feverUntil[0]() > t;
+}
+
+function isFrenzy(t = now()): boolean {
+  return s.frenzyUntil[0]() > t;
+}
+
+function damageTakenMult(): number {
+  return Math.max(0.4, 1 - 0.2 * relic("thick"));
+}
+
+function scoreMult(): number {
+  return (1 + 0.5 * relic("greed")) * (isFever() ? 2 : 1);
+}
+
+function critEvery(): number {
+  return Math.max(10, CRIT_EVERY - 5 * relic("lucky"));
+}
+
+function blockKeysFor(level: number): number {
+  const base = s.barrage[0]() ? BARRAGE_KEYS : bossFor(level).blockKeys;
+  return Math.max(3, base - 2 * relic("feather"));
+}
+
+function chargeMsFor(level: number, raged: boolean): number {
+  const base = s.barrage[0]() ? BARRAGE_CHARGE_MS : bossFor(level).chargeMs;
+  return base * (raged ? 0.75 : 1) * (1 + 0.2 * relic("hourglass"));
 }
 
 function attackEveryMs(level: number, raged: boolean): number {
   return bossFor(level).attackEveryMs * (raged ? 0.55 : 1);
 }
 
-function now(): number {
-  return performance.now();
+function attackDamageFor(level: number): number {
+  const base = bossFor(level).attackDamage + loopOf(level) * 6;
+  return Math.round(base * (s.barrage[0]() ? 0.4 : 1) * damageTakenMult());
 }
 
 /** read-only view for the HUD */
@@ -194,19 +466,26 @@ export const bossFight = {
   slain: s.slain[0],
   score: s.score[0],
   blocks: s.blocks[0],
+  perfects: s.perfects[0],
   charging: s.charging[0],
   chargeStart: s.chargeStart[0],
+  barrage: s.barrage[0],
   nextAttackAt: s.nextAttackAt[0],
   blockProgress: s.blockProgress[0],
   shield: s.shield[0],
   raged: s.raged[0],
   started: s.started[0],
+  feverUntil: s.feverUntil[0],
+  frenzyUntil: s.frenzyUntil[0],
+  frozenUntil: s.frozenUntil[0],
+  relics: s.relics[0],
+  best: s.best[0],
   playerMaxHp: PLAYER_MAX_HP,
   boss: (): BossDef => bossFor(s.level[0]()),
   maxHp: (): number => bossMaxHp(s.level[0]()),
   name: (): string => bossDisplayName(s.level[0]()),
-  chargeMs: (): number => chargeMs(s.level[0](), s.raged[0]()),
-  blockKeys: (): number => bossFor(s.level[0]()).blockKeys,
+  chargeMs: (): number => chargeMsFor(s.level[0](), s.raged[0]()),
+  blockKeys: (): number => blockKeysFor(s.level[0]()),
   /** words should be blurred right now (lag spike charging) */
   blurred: (): boolean =>
     s.charging[0]() && bossFor(s.level[0]()).gimmick === "blur",
@@ -217,13 +496,20 @@ function spawn(level: number): void {
   s.level[1](level);
   s.bossHp[1](bossMaxHp(level));
   s.charging[1](false);
+  s.barrage[1](false);
   s.blockProgress[1](0);
   s.raged[1](false);
   s.shield[1](boss.gimmick === "shield");
+  barrageLeft = 0;
+  insuranceLeft = relic("insurance");
 }
 
 export function resetBossFight(): void {
   dead = false;
+  beatBest = false;
+  feverActive = false;
+  cleanKeys = 0;
+  s.relics[1](emptyRelics());
   spawn(1);
   s.playerHp[1](PLAYER_MAX_HP);
   s.combo[1](0);
@@ -231,11 +517,41 @@ export function resetBossFight(): void {
   s.slain[1](0);
   s.score[1](0);
   s.blocks[1](0);
+  s.perfects[1](0);
   s.started[1](false);
+  s.feverUntil[1](0);
+  s.frenzyUntil[1](0);
+  s.frozenUntil[1](0);
+  s.best[1](loadBest());
 }
 
 function addScore(points: number): void {
-  s.score[1](s.score[0]() + Math.round(points));
+  const score = s.score[0]() + Math.round(points * scoreMult());
+  s.score[1](score);
+  if (score > s.best[0]()) {
+    if (!beatBest && s.best[0]() > 0) {
+      bossFightEvent.dispatch({ type: "newBest", score });
+    }
+    beatBest = true;
+    s.best[1](score);
+    saveBest(score);
+  }
+}
+
+function grantRelic(): void {
+  const options = RELICS.filter((r) => relic(r.id) < r.max);
+  if (options.length === 0) return;
+  const picked = options[
+    Math.floor(Math.random() * options.length)
+  ] as RelicDef;
+  const next = { ...s.relics[0](), [picked.id]: relic(picked.id) + 1 };
+  s.relics[1](next);
+  if (picked.id === "insurance") insuranceLeft++;
+  bossFightEvent.dispatch({
+    type: "relic",
+    relic: picked,
+    count: next[picked.id],
+  });
 }
 
 /** returns true when the boss died */
@@ -262,15 +578,20 @@ function damageBoss(amount: number): boolean {
   s.slain[1](s.slain[0]() + 1);
   s.playerHp[1](Math.min(PLAYER_MAX_HP, s.playerHp[0]() + HEAL_ON_KILL));
   bossFightEvent.dispatch({ type: "kill", boss, bonus });
+  grantRelic();
   spawn(level + 1);
-  // breathing room before the new boss swings
   s.nextAttackAt[1](now() + FIRST_ATTACK_DELAY);
   bossFightEvent.dispatch({ type: "spawn", boss: bossFor(level + 1) });
   return true;
 }
 
 function hurtPlayer(amount: number): void {
-  const hp = Math.max(0, s.playerHp[0]() - amount);
+  let hp = Math.max(0, s.playerHp[0]() - amount);
+  if (hp === 0 && relic("secondWind") > 0) {
+    s.relics[1]({ ...s.relics[0](), secondWind: relic("secondWind") - 1 });
+    hp = 40;
+    bossFightEvent.dispatch({ type: "revive" });
+  }
   s.playerHp[1](hp);
   if (hp === 0 && !dead) {
     dead = true;
@@ -279,17 +600,54 @@ function hurtPlayer(amount: number): void {
   }
 }
 
+function healPlayer(amount: number): void {
+  s.playerHp[1](Math.min(PLAYER_MAX_HP, s.playerHp[0]() + amount));
+}
+
 function start(): void {
   s.started[1](true);
   s.nextAttackAt[1](now() + FIRST_ATTACK_DELAY);
 }
 
+function scheduleNextAttack(t: number): void {
+  const level = s.level[0]();
+  const raged = s.raged[0]();
+  if (barrageLeft > 0) {
+    s.nextAttackAt[1](t + 450);
+    return;
+  }
+  s.barrage[1](false);
+  s.nextAttackAt[1](t + attackEveryMs(level, raged) - bossFor(level).chargeMs);
+}
+
 function onCorrect(): void {
+  const t = now();
   const combo = s.combo[0]() + 1;
   s.combo[1](combo);
   if (combo > s.maxCombo[0]()) s.maxCombo[1](combo);
 
-  // shield breaks at a big enough combo
+  const tier = COMBO_TIERS.find((it) => it.at === combo);
+  if (tier) {
+    bossFightEvent.dispatch({ type: "combo", combo, name: tier.name });
+  } else if (combo > 200 && combo % 100 === 0) {
+    bossFightEvent.dispatch({ type: "combo", combo, name: "LEGENDARY" });
+  }
+
+  // fever at every 50 combo
+  if (combo % FEVER_AT === 0) {
+    // refresh, not stack: fever stays special even on long combos
+    const until = t + FEVER_MS;
+    s.feverUntil[1](until);
+    feverActive = true;
+    bossFightEvent.dispatch({ type: "fever", until });
+  }
+
+  // vampire fangs
+  cleanKeys++;
+  if (relic("vampire") > 0 && cleanKeys % 10 === 0) {
+    healPlayer(relic("vampire"));
+  }
+
   if (s.shield[0]() && combo >= SHIELD_BREAK_COMBO) {
     s.shield[1](false);
     bossFightEvent.dispatch({ type: "shieldBreak" });
@@ -297,32 +655,44 @@ function onCorrect(): void {
 
   // blocking an incoming attack
   if (s.charging[0]()) {
+    const level = s.level[0]();
     const progress = s.blockProgress[0]() + 1;
     s.blockProgress[1](progress);
-    if (progress >= bossFor(s.level[0]()).blockKeys) {
+    if (progress >= blockKeysFor(level)) {
+      const perfect =
+        t - s.chargeStart[0]() <=
+        chargeMsFor(level, s.raged[0]()) * PERFECT_BLOCK;
+      const counter =
+        bossMaxHp(level) *
+        COUNTER_DAMAGE *
+        (s.barrage[0]() ? 0.4 : 1) *
+        (1 + relic("counter")) *
+        (perfect ? 2 : 1);
       s.charging[1](false);
       s.blockProgress[1](0);
       s.blocks[1](s.blocks[0]() + 1);
-      addScore(100);
-      s.nextAttackAt[1](
-        now() +
-          attackEveryMs(s.level[0](), s.raged[0]()) -
-          chargeMs(s.level[0](), s.raged[0]()),
-      );
-      const counter = bossMaxHp(s.level[0]()) * COUNTER_DAMAGE;
-      bossFightEvent.dispatch({ type: "blocked", damage: Math.round(counter) });
+      if (perfect) s.perfects[1](s.perfects[0]() + 1);
+      addScore(perfect ? 250 : 100);
+      scheduleNextAttack(t);
+      bossFightEvent.dispatch({
+        type: "blocked",
+        damage: Math.round(counter),
+        perfect,
+      });
       if (damageBoss(counter)) return;
     }
   }
 
-  // flat per key: typing faster already means more hits per second
-  const isCrit = combo % CRIT_EVERY === 0;
+  const isCrit = combo % critEvery() === 0;
   const shielded = s.shield[0]();
   const damage =
     BASE_KEY_DAMAGE *
     comboMultiplier(combo) *
     (isCrit ? CRIT_MULT : 1) *
-    (shielded ? SHIELD_REDUCTION : 1);
+    (shielded ? SHIELD_REDUCTION : 1) *
+    (1 + 0.25 * relic("sharp")) *
+    (isFever(t) ? 2 : 1) *
+    (isFrenzy(t) ? 2 : 1);
 
   const shown = Math.max(1, Math.round(damage));
   if (isCrit) {
@@ -334,11 +704,25 @@ function onCorrect(): void {
 }
 
 function onIncorrect(): void {
-  const brokenCombo = s.combo[0]();
-  s.combo[1](0);
+  const combo = s.combo[0]();
   if (s.charging[0]()) s.blockProgress[1](0);
-  const damage = 3 + Math.min(loopOf(s.level[0]()) * 2 + s.level[0](), 10);
-  bossFightEvent.dispatch({ type: "typo", damage, brokenCombo });
+  cleanKeys = 0;
+  let broken = 0;
+  if (combo >= 10 && insuranceLeft > 0) {
+    insuranceLeft--;
+    bossFightEvent.dispatch({ type: "insured", combo });
+  } else {
+    broken = combo;
+    s.combo[1](0);
+  }
+  const level = s.level[0]();
+  const damage = Math.max(
+    1,
+    Math.round(
+      (3 + Math.min(loopOf(level) * 2 + level, 10)) * damageTakenMult(),
+    ),
+  );
+  bossFightEvent.dispatch({ type: "typo", damage, brokenCombo: broken });
   hurtPlayer(damage);
 }
 
@@ -354,42 +738,114 @@ export function bossFightInput(correct: boolean): boolean {
   return dead;
 }
 
-/** Advance attack timers. Returns true when an attack killed the player. */
+/** a golden word was typed perfectly */
+export function bossFightPowerWord(kind: PowerKind): void {
+  if (dead || !isTestActive() || !s.started[0]()) return;
+  const t = now();
+  const level = s.level[0]();
+  switch (kind) {
+    case "bomb": {
+      const amount = bossMaxHp(level) * 0.12;
+      if (s.shield[0]()) {
+        s.shield[1](false);
+        bossFightEvent.dispatch({ type: "shieldBreak" });
+      }
+      bossFightEvent.dispatch({
+        type: "power",
+        kind,
+        amount: Math.round(amount),
+      });
+      damageBoss(amount);
+      return;
+    }
+    case "heal":
+      healPlayer(25);
+      bossFightEvent.dispatch({ type: "power", kind, amount: 25 });
+      return;
+    case "freeze":
+      s.charging[1](false);
+      s.blockProgress[1](0);
+      barrageLeft = 0;
+      s.barrage[1](false);
+      s.frozenUntil[1](t + FREEZE_MS);
+      s.nextAttackAt[1](Math.max(s.nextAttackAt[0](), t + FREEZE_MS));
+      bossFightEvent.dispatch({
+        type: "power",
+        kind,
+        amount: FREEZE_MS / 1000,
+      });
+      return;
+    case "frenzy":
+      s.frenzyUntil[1](Math.max(s.frenzyUntil[0](), t) + FRENZY_MS);
+      bossFightEvent.dispatch({
+        type: "power",
+        kind,
+        amount: FRENZY_MS / 1000,
+      });
+      return;
+    case "gold":
+      addScore(1000);
+      bossFightEvent.dispatch({ type: "power", kind, amount: 1000 });
+      return;
+  }
+}
+
+/** Advance timers. Returns true when an attack killed the player. */
 export function bossFightTick(): boolean {
   if (dead || !s.started[0]() || !isTestActive()) return false;
   const t = now();
   const level = s.level[0]();
   const raged = s.raged[0]();
 
+  if (feverActive && !isFever(t)) {
+    feverActive = false;
+    bossFightEvent.dispatch({ type: "feverEnd" });
+  }
+
   if (!s.charging[0]()) {
-    if (t >= s.nextAttackAt[0]()) {
+    if (t >= s.nextAttackAt[0]() && t >= s.frozenUntil[0]()) {
+      // later bosses mix in barrages: three quick small swings
+      if (
+        barrageLeft === 0 &&
+        !s.barrage[0]() &&
+        (level >= 3 || loopOf(level) > 0) &&
+        Math.random() < 0.35
+      ) {
+        barrageLeft = BARRAGE_HITS;
+      }
+      if (barrageLeft > 0) {
+        barrageLeft--;
+        s.barrage[1](true);
+      } else {
+        s.barrage[1](false);
+      }
       s.charging[1](true);
       s.chargeStart[1](t);
       s.blockProgress[1](0);
-      bossFightEvent.dispatch({ type: "charge" });
+      bossFightEvent.dispatch({ type: "charge", barrage: s.barrage[0]() });
     }
     return false;
   }
 
-  if (t - s.chargeStart[0]() < chargeMs(level, raged)) return false;
+  if (t - s.chargeStart[0]() < chargeMsFor(level, raged)) return false;
 
   // the attack lands
   const boss = bossFor(level);
-  const damage = attackDamage(level);
+  const damage = attackDamageFor(level);
   s.charging[1](false);
   s.blockProgress[1](0);
   s.combo[1](0);
   let healed = 0;
   if (boss.gimmick === "heal") {
     const max = bossMaxHp(level);
-    healed = Math.round(max * 0.15);
+    healed = Math.round(max * (s.barrage[0]() ? 0.05 : 0.15));
     s.bossHp[1](Math.min(max, s.bossHp[0]() + healed));
   }
   if (boss.gimmick === "shield" && !s.shield[0]()) {
     s.shield[1](true);
   }
-  s.nextAttackAt[1](t + attackEveryMs(level, raged) - chargeMs(level, raged));
-  bossFightEvent.dispatch({ type: "attacked", damage, healed });
+  scheduleNextAttack(t);
+  bossFightEvent.dispatch({ type: "attacked", damage, healed, boss });
   hurtPlayer(damage);
   return dead;
 }
@@ -400,5 +856,10 @@ export function getBossFightDeathReason(): string {
 
 export function getBossFightResultContent(): string {
   const slain = s.slain[0]();
-  return `score ${s.score[0]()}, ${slain} boss${slain === 1 ? "" : "es"} slain, ${s.blocks[0]()} blocks, max combo ${s.maxCombo[0]()}`;
+  const score = s.score[0]();
+  return `grade ${gradeFor(score)}, score ${score}, ${slain} boss${slain === 1 ? "" : "es"} slain, ${s.blocks[0]()} blocks, max combo ${s.maxCombo[0]()}`;
+}
+
+export function getBossFightBest(): number {
+  return loadBest();
 }

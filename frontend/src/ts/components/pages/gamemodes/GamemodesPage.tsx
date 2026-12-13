@@ -8,7 +8,13 @@ import {
   isGamemodeFunbox,
 } from "../../../constants/gamemodes";
 import { navigate } from "../../../router/navigate";
-import { BOSSES } from "../../../test/engine/funbox/boss-fight";
+import {
+  BOSSES,
+  getBossFightBest,
+  gradeFor,
+  POWER_WORDS,
+  RELICS,
+} from "../../../test/engine/funbox/boss-fight";
 import { cn } from "../../../utils/cn";
 import { Button } from "../../common/Button";
 import { H2 } from "../../common/Headers";
@@ -89,6 +95,19 @@ function FeaturedMode(props: { mode: Gamemode }): JSXElement {
           <div class="text-3xl text-text">{props.mode.title}</div>
           <div class="text-sub">{props.mode.tagline}</div>
         </div>
+        <Show when={props.mode.id === "boss_fight" && getBossFightBest() > 0}>
+          <div class="grid rounded-lg bg-bg px-4 py-2 text-center">
+            <span class="text-xs text-sub">
+              <i class="fas fa-fw fa-trophy"></i> best
+            </span>
+            <span class="text-xl text-main tabular-nums">
+              {getBossFightBest()}{" "}
+              <span class="text-sm text-sub">
+                {gradeFor(getBossFightBest())}
+              </span>
+            </span>
+          </div>
+        </Show>
         <div class="ml-auto flex gap-2">
           <Show
             when={isActive(props.mode)}
@@ -145,6 +164,44 @@ function FeaturedMode(props: { mode: Gamemode }): JSXElement {
                   <div class="text-xs text-sub">
                     lv {i() + 1} · {boss.gimmickText}
                   </div>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+
+        <div class="grid gap-3">
+          <div class="text-sm text-sub">power words</div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <For each={Object.entries(POWER_WORDS)}>
+              {([_kind, info]) => (
+                <div class="grid gap-1 rounded-lg bg-bg p-3">
+                  <span
+                    class="w-max rounded px-2 text-xs text-bg uppercase"
+                    style={{ background: info.color }}
+                  >
+                    {info.label}
+                  </span>
+                  <span class="text-sm text-sub">{info.text}</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+
+        <div class="grid gap-3">
+          <div class="text-sm text-sub">relics (one drops per kill)</div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <For each={RELICS}>
+              {(relic) => (
+                <div class="grid gap-1 rounded-lg bg-bg p-3">
+                  <span class="text-text">
+                    <i class={cn("fas fa-fw text-main", relic.icon)}></i>{" "}
+                    {relic.name}
+                  </span>
+                  <span class="text-xs text-sub">
+                    {relic.text} (max {relic.max})
+                  </span>
                 </div>
               )}
             </For>

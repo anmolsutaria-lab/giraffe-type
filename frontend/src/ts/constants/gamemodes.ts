@@ -22,10 +22,12 @@ export const GAMEMODES: Gamemode[] = [
     icon: "fa-dragon",
     rules: [
       "every correct key damages the boss, the faster you type the faster it drops",
-      "combos stack a damage multiplier, every 25th key in a row crits",
-      "bosses telegraph attacks: type clean keys before the bar runs out to block and counter",
-      "each boss has a gimmick, beat all 5 and they come back stronger",
-      "hit 0 hp and the run is over",
+      "combos stack up to 5x damage and climb through tiers, 50 combo starts FEVER (double damage and score)",
+      "bosses telegraph attacks and barrages: type clean keys before the bar runs out to block, block fast for a perfect counter",
+      "colored power words show up in the text: type one perfectly for a bomb, heal, freeze, frenzy or gold",
+      "every boss you kill drops a random relic that stacks for the rest of the run",
+      "5 bosses with their own gimmicks and chaos attacks, beat them all and they come back stronger",
+      "hit 0 hp and the run is over. chase the high score",
     ],
   },
   {

@@ -479,6 +479,7 @@ const list: Record<FunboxName, FunboxMetadata> = {
       "Every correct key hits the boss. Every typo hits you back. Keep the combo going.",
     canGetPb: false,
     difficultyLevel: 2,
+    properties: ["hasCssFile"],
     frontendFunctions: ["restart", "getResultContent"],
     name: "boss_fight",
   },
