@@ -263,6 +263,50 @@ export const POWER_WORDS: Record<
   gold: { label: "gold", text: "+1000 score", color: "#e8b84a" },
 };
 
+export type MutatorId =
+  | "crit_storm"
+  | "big_head"
+  | "gold_rush"
+  | "double_trouble"
+  | "bullet_time"
+  | "disco"
+  | "meteor_shower"
+  | "earthquake";
+
+export type MutatorDef = { id: MutatorId; name: string; text: string };
+
+/** chaos events: one rolls every ~25s for 9s. each one has a payoff */
+export const MUTATORS: MutatorDef[] = [
+  { id: "crit_storm", name: "CRIT STORM", text: "every 5th key crits" },
+  {
+    id: "big_head",
+    name: "BIG HEAD",
+    text: "the boss is huge. 2x damage to it",
+  },
+  { id: "gold_rush", name: "GOLD RUSH", text: "3x score" },
+  {
+    id: "double_trouble",
+    name: "DOUBLE TROUBLE",
+    text: "boss attacks 2x faster, you hit 2x harder",
+  },
+  {
+    id: "bullet_time",
+    name: "BULLET TIME",
+    text: "attacks charge 2x slower, easy perfects",
+  },
+  { id: "disco", name: "DISCO INFERNO", text: "the page parties. 2x score" },
+  {
+    id: "meteor_shower",
+    name: "METEOR SHOWER",
+    text: "every key drops a meteor on the boss",
+  },
+  {
+    id: "earthquake",
+    name: "EARTHQUAKE",
+    text: "everything shakes. 1.5x damage",
+  },
+];
+
 export const COMBO_TIERS: { at: number; name: string }[] = [
   { at: 10, name: "nice" },
   { at: 25, name: "great" },
@@ -274,8 +318,8 @@ export const COMBO_TIERS: { at: number; name: string }[] = [
 ];
 
 const PLAYER_MAX_HP = 100;
-const BASE_BOSS_HP = 220;
-const BOSS_HP_SCALE = 1.4;
+const BASE_BOSS_HP = 260;
+const BOSS_HP_SCALE = 1.55;
 const BASE_KEY_DAMAGE = 1.4;
 const CRIT_EVERY = 25;
 const CRIT_MULT = 4;
@@ -293,6 +337,13 @@ const BARRAGE_HITS = 3;
 const BARRAGE_CHARGE_MS = 1500;
 const BARRAGE_KEYS = 5;
 const BEST_KEY = "giraffetype-bossfight-best";
+export const ULT_KEYS = 10;
+const ULT_DAMAGE = 0.2;
+const FIRST_MUTATOR = 15000;
+const MUTATOR_EVERY = 25000;
+const MUTATOR_MS = 9000;
+const STREAK_WINDOW = 25000;
+const OVERKILL_MS = 9000;
 
 export type BossFightEvent =
   | { type: "hit"; damage: number; shielded: boolean }
@@ -310,7 +361,18 @@ export type BossFightEvent =
   | { type: "power"; kind: PowerKind; amount: number }
   | { type: "relic"; relic: RelicDef; count: number }
   | { type: "revive" }
-  | { type: "kill"; boss: BossDef; bonus: number }
+  | {
+      type: "kill";
+      boss: BossDef;
+      bonus: number;
+      streak: number;
+      overkill: boolean;
+    }
+  | { type: "overdriveReady" }
+  | { type: "ultimate"; damage: number }
+  | { type: "phase" }
+  | { type: "mutator"; mutator: MutatorDef; until: number }
+  | { type: "mutatorEnd" }
   | { type: "spawn"; boss: BossDef }
   | { type: "newBest"; score: number }
   | { type: "dead" };
@@ -364,6 +426,12 @@ const s = createRoot(() => ({
   frozenUntil: createSignal(0),
   relics: createSignal<Record<RelicId, number>>(emptyRelics()),
   best: createSignal(loadBest()),
+  overdrive: createSignal(0),
+  ultCharge: createSignal(0),
+  phase2: createSignal(false),
+  mutator: createSignal<MutatorDef | null>(null),
+  mutatorUntil: createSignal(0),
+  killStreak: createSignal(0),
 }));
 
 let dead = false;
@@ -372,6 +440,10 @@ let insuranceLeft = 0;
 let cleanKeys = 0;
 let beatBest = false;
 let feverActive = false;
+let nextMutatorAt = 0;
+let lastMutator: MutatorId | null = null;
+let lastKillAt = -Infinity;
+let spawnedAt = 0;
 
 function now(): number {
   return performance.now();
@@ -425,15 +497,33 @@ function isFrenzy(t = now()): boolean {
   return s.frenzyUntil[0]() > t;
 }
 
+function mutatorIs(id: MutatorId): boolean {
+  return s.mutator[0]()?.id === id;
+}
+
+function dealtMult(): number {
+  return (
+    (mutatorIs("big_head") ? 2 : 1) *
+    (mutatorIs("double_trouble") ? 2 : 1) *
+    (mutatorIs("earthquake") ? 1.5 : 1)
+  );
+}
+
 function damageTakenMult(): number {
   return Math.max(0.4, 1 - 0.2 * relic("thick"));
 }
 
 function scoreMult(): number {
-  return (1 + 0.5 * relic("greed")) * (isFever() ? 2 : 1);
+  return (
+    (1 + 0.5 * relic("greed")) *
+    (isFever() ? 2 : 1) *
+    (mutatorIs("gold_rush") ? 3 : 1) *
+    (mutatorIs("disco") ? 2 : 1)
+  );
 }
 
 function critEvery(): number {
+  if (mutatorIs("crit_storm")) return 5;
   return Math.max(10, CRIT_EVERY - 5 * relic("lucky"));
 }
 
@@ -444,16 +534,32 @@ function blockKeysFor(level: number): number {
 
 function chargeMsFor(level: number, raged: boolean): number {
   const base = s.barrage[0]() ? BARRAGE_CHARGE_MS : bossFor(level).chargeMs;
-  return base * (raged ? 0.75 : 1) * (1 + 0.2 * relic("hourglass"));
+  return (
+    base *
+    (raged ? 0.75 : 1) *
+    (s.phase2[0]() ? 0.85 : 1) *
+    (mutatorIs("bullet_time") ? 2 : 1) *
+    (1 + 0.2 * relic("hourglass"))
+  );
 }
 
 function attackEveryMs(level: number, raged: boolean): number {
-  return bossFor(level).attackEveryMs * (raged ? 0.55 : 1);
+  return (
+    bossFor(level).attackEveryMs *
+    (raged ? 0.55 : 1) *
+    (s.phase2[0]() ? 0.75 : 1) *
+    (mutatorIs("double_trouble") ? 0.5 : 1)
+  );
 }
 
 function attackDamageFor(level: number): number {
   const base = bossFor(level).attackDamage + loopOf(level) * 6;
-  return Math.round(base * (s.barrage[0]() ? 0.4 : 1) * damageTakenMult());
+  return Math.round(
+    base *
+      (s.barrage[0]() ? 0.4 : 1) *
+      (s.phase2[0]() ? 1.2 : 1) *
+      damageTakenMult(),
+  );
 }
 
 /** read-only view for the HUD */
@@ -480,6 +586,12 @@ export const bossFight = {
   frozenUntil: s.frozenUntil[0],
   relics: s.relics[0],
   best: s.best[0],
+  overdrive: s.overdrive[0],
+  ultCharge: s.ultCharge[0],
+  phase2: s.phase2[0],
+  mutator: s.mutator[0],
+  mutatorUntil: s.mutatorUntil[0],
+  killStreak: s.killStreak[0],
   playerMaxHp: PLAYER_MAX_HP,
   boss: (): BossDef => bossFor(s.level[0]()),
   maxHp: (): number => bossMaxHp(s.level[0]()),
@@ -500,6 +612,8 @@ function spawn(level: number): void {
   s.blockProgress[1](0);
   s.raged[1](false);
   s.shield[1](boss.gimmick === "shield");
+  s.phase2[1](false);
+  spawnedAt = now();
   barrageLeft = 0;
   insuranceLeft = relic("insurance");
 }
@@ -523,6 +637,24 @@ export function resetBossFight(): void {
   s.frenzyUntil[1](0);
   s.frozenUntil[1](0);
   s.best[1](loadBest());
+  s.overdrive[1](0);
+  s.ultCharge[1](0);
+  s.mutator[1](null);
+  s.mutatorUntil[1](0);
+  s.killStreak[1](0);
+  lastMutator = null;
+  lastKillAt = -Infinity;
+}
+
+function addOverdrive(amount: number): void {
+  const before = s.overdrive[0]();
+  if (before >= 100) return;
+  const after = Math.min(100, before + amount);
+  s.overdrive[1](after);
+  if (after >= 100) {
+    s.ultCharge[1](0);
+    bossFightEvent.dispatch({ type: "overdriveReady" });
+  }
 }
 
 function addScore(points: number): void {
@@ -568,16 +700,30 @@ function damageBoss(amount: number): boolean {
     s.raged[1](true);
     bossFightEvent.dispatch({ type: "rage" });
   }
+  if (
+    !s.phase2[0]() &&
+    remaining > 0 &&
+    remaining <= bossMaxHp(s.level[0]()) / 2
+  ) {
+    s.phase2[1](true);
+    bossFightEvent.dispatch({ type: "phase" });
+  }
   if (remaining > 0) {
     s.bossHp[1](remaining);
     return false;
   }
   const level = s.level[0]();
-  const bonus = 500 * level;
+  const t = now();
+  const streak = t - lastKillAt <= STREAK_WINDOW ? s.killStreak[0]() + 1 : 1;
+  const overkill = t - spawnedAt <= OVERKILL_MS;
+  lastKillAt = t;
+  s.killStreak[1](streak);
+  addOverdrive(15);
+  const bonus = 500 * level * streak * (overkill ? 2 : 1);
   addScore(bonus);
   s.slain[1](s.slain[0]() + 1);
   s.playerHp[1](Math.min(PLAYER_MAX_HP, s.playerHp[0]() + HEAL_ON_KILL));
-  bossFightEvent.dispatch({ type: "kill", boss, bonus });
+  bossFightEvent.dispatch({ type: "kill", boss, bonus, streak, overkill });
   grantRelic();
   spawn(level + 1);
   s.nextAttackAt[1](now() + FIRST_ATTACK_DELAY);
@@ -607,6 +753,7 @@ function healPlayer(amount: number): void {
 function start(): void {
   s.started[1](true);
   s.nextAttackAt[1](now() + FIRST_ATTACK_DELAY);
+  nextMutatorAt = now() + FIRST_MUTATOR;
 }
 
 function scheduleNextAttack(t: number): void {
@@ -642,6 +789,29 @@ function onCorrect(): void {
     bossFightEvent.dispatch({ type: "fever", until });
   }
 
+  // overdrive: fills while typing clean, then 10 clean keys fire it
+  if (s.overdrive[0]() >= 100) {
+    const charge = s.ultCharge[0]() + 1;
+    s.ultCharge[1](charge);
+    if (charge >= ULT_KEYS) {
+      const level = s.level[0]();
+      const ult = bossMaxHp(level) * ULT_DAMAGE * dealtMult();
+      s.overdrive[1](0);
+      s.ultCharge[1](0);
+      if (s.shield[0]()) s.shield[1](false);
+      if (s.charging[0]()) {
+        // the laser also cancels the incoming attack
+        s.charging[1](false);
+        s.blockProgress[1](0);
+        scheduleNextAttack(t);
+      }
+      bossFightEvent.dispatch({ type: "ultimate", damage: Math.round(ult) });
+      if (damageBoss(ult)) return;
+    }
+  } else {
+    addOverdrive(isFever(t) ? 0.6 : 0.3);
+  }
+
   // vampire fangs
   cleanKeys++;
   if (relic("vampire") > 0 && cleanKeys % 10 === 0) {
@@ -661,7 +831,8 @@ function onCorrect(): void {
     if (progress >= blockKeysFor(level)) {
       const perfect =
         t - s.chargeStart[0]() <=
-        chargeMsFor(level, s.raged[0]()) * PERFECT_BLOCK;
+        chargeMsFor(level, s.raged[0]()) *
+          (mutatorIs("bullet_time") ? 0.75 : PERFECT_BLOCK);
       const counter =
         bossMaxHp(level) *
         COUNTER_DAMAGE *
@@ -673,6 +844,7 @@ function onCorrect(): void {
       s.blocks[1](s.blocks[0]() + 1);
       if (perfect) s.perfects[1](s.perfects[0]() + 1);
       addScore(perfect ? 250 : 100);
+      addOverdrive(perfect ? 18 : 10);
       scheduleNextAttack(t);
       bossFightEvent.dispatch({
         type: "blocked",
@@ -687,12 +859,14 @@ function onCorrect(): void {
   const shielded = s.shield[0]();
   const damage =
     BASE_KEY_DAMAGE *
-    comboMultiplier(combo) *
-    (isCrit ? CRIT_MULT : 1) *
-    (shielded ? SHIELD_REDUCTION : 1) *
-    (1 + 0.25 * relic("sharp")) *
-    (isFever(t) ? 2 : 1) *
-    (isFrenzy(t) ? 2 : 1);
+      comboMultiplier(combo) *
+      (isCrit ? CRIT_MULT : 1) *
+      (shielded ? SHIELD_REDUCTION : 1) *
+      (1 + 0.25 * relic("sharp")) *
+      (isFever(t) ? 2 : 1) *
+      (isFrenzy(t) ? 2 : 1) *
+      dealtMult() +
+    (mutatorIs("meteor_shower") ? 1.5 : 0);
 
   const shown = Math.max(1, Math.round(damage));
   if (isCrit) {
@@ -706,6 +880,7 @@ function onCorrect(): void {
 function onIncorrect(): void {
   const combo = s.combo[0]();
   if (s.charging[0]()) s.blockProgress[1](0);
+  if (s.ultCharge[0]() > 0) s.ultCharge[1](0);
   cleanKeys = 0;
   let broken = 0;
   if (combo >= 10 && insuranceLeft > 0) {
@@ -743,6 +918,7 @@ export function bossFightPowerWord(kind: PowerKind): void {
   if (dead || !isTestActive() || !s.started[0]()) return;
   const t = now();
   const level = s.level[0]();
+  addOverdrive(8);
   switch (kind) {
     case "bomb": {
       const amount = bossMaxHp(level) * 0.12;
@@ -802,6 +978,24 @@ export function bossFightTick(): boolean {
     bossFightEvent.dispatch({ type: "feverEnd" });
   }
 
+  // chaos mutators
+  const active = s.mutator[0]();
+  if (active && t >= s.mutatorUntil[0]()) {
+    s.mutator[1](null);
+    bossFightEvent.dispatch({ type: "mutatorEnd" });
+  } else if (!active && t >= nextMutatorAt) {
+    const options = MUTATORS.filter((m) => m.id !== lastMutator);
+    const mutator = options[
+      Math.floor(Math.random() * options.length)
+    ] as MutatorDef;
+    lastMutator = mutator.id;
+    const until = t + MUTATOR_MS;
+    s.mutator[1](mutator);
+    s.mutatorUntil[1](until);
+    nextMutatorAt = t + MUTATOR_EVERY;
+    bossFightEvent.dispatch({ type: "mutator", mutator, until });
+  }
+
   if (!s.charging[0]()) {
     if (t >= s.nextAttackAt[0]() && t >= s.frozenUntil[0]()) {
       // later bosses mix in barrages: three quick small swings
@@ -857,7 +1051,7 @@ export function getBossFightDeathReason(): string {
 export function getBossFightResultContent(): string {
   const slain = s.slain[0]();
   const score = s.score[0]();
-  return `grade ${gradeFor(score)}, score ${score}, ${slain} boss${slain === 1 ? "" : "es"} slain, ${s.blocks[0]()} blocks, max combo ${s.maxCombo[0]()}`;
+  return `grade ${gradeFor(score)}, score ${score}, ${slain} boss${slain === 1 ? "" : "es"} slain, ${s.blocks[0]()} blocks, ${s.perfects[0]()} perfect, max combo ${s.maxCombo[0]()}`;
 }
 
 export function getBossFightBest(): number {

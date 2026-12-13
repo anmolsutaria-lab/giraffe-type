@@ -7,6 +7,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 
@@ -21,15 +22,25 @@ import {
   bossFightTick,
   comboMultiplier,
   getBossFightDeathReason,
+  MUTATORS,
   POWER_WORDS,
   RELICS,
+  ULT_KEYS,
 } from "../../../test/engine/funbox/boss-fight";
-import { getTestId } from "../../../test/engine/state";
+import { getTestId, isTestActive } from "../../../test/engine/state";
 import { fail } from "../../../test/test-logic";
 import { cn } from "../../../utils/cn";
+import { BackgroundFx } from "./boss-fight/background";
 import { ParticleLayer } from "./boss-fight/particles";
 import { PowerWords } from "./boss-fight/power-words";
-import { muted, setMuted, sfx } from "./boss-fight/sfx";
+import {
+  muted,
+  setMusicIntensity,
+  setMuted,
+  sfx,
+  startMusic,
+  stopMusic,
+} from "./boss-fight/sfx";
 import { BossPortrait } from "./BossPortrait";
 
 const reducedMotion = (): boolean =>
@@ -59,7 +70,32 @@ const POWER_COLORS: Record<string, string> = Object.fromEntries(
   Object.entries(POWER_WORDS).map(([kind, info]) => [kind, info.color]),
 );
 
-const BODY_FLAGS = ["data-gt-fever", "data-gt-quake", "data-gt-dizzy"];
+const BODY_FLAGS = [
+  "data-gt-fever",
+  "data-gt-quake",
+  "data-gt-dizzy",
+  "data-gt-disco",
+  "data-gt-earthquake",
+];
+
+const HYPE = [
+  "SHEESH",
+  "COOKING",
+  "HIM",
+  "NO WAY",
+  "DIABOLICAL",
+  "CERTIFIED",
+  "W",
+  "LOCKED IN",
+  "BUILT DIFFERENT",
+  "AURA +1000",
+  "ON FIRE",
+  "GG",
+  "CRACKED",
+  "NO MERCY",
+];
+
+const STREAK_NAMES = ["", "", "DOUBLE KILL", "TRIPLE KILL", "QUAD KILL"];
 
 /** HUD + effects for the boss fight game mode. */
 export function BossFight(): JSXElement {
@@ -81,7 +117,32 @@ type Floater = {
   big: boolean;
 };
 
-type Banner = { title: string; sub: string; tone: Tone; ms: number };
+type Banner = {
+  title: string;
+  sub: string;
+  tone: Tone;
+  ms: number;
+  /** slot machine: flips through these before landing on the title */
+  reel?: string[];
+};
+
+type Hype = {
+  id: number;
+  text: string;
+  x: number;
+  y: number;
+  rotate: number;
+  color: string;
+  size: number;
+};
+
+type Laser = {
+  id: number;
+  x: number;
+  y: number;
+  length: number;
+  angle: number;
+};
 
 type Announce = { id: number; text: string; color: string; size: number };
 
@@ -92,6 +153,9 @@ function BossFightHud(): JSXElement {
   let comboRef: HTMLDivElement | undefined;
   let vignetteRef: HTMLDivElement | undefined;
   let canvasRef: HTMLCanvasElement | undefined;
+  let bgCanvasRef: HTMLCanvasElement | undefined;
+  let flashRef: HTMLDivElement | undefined;
+  let background: BackgroundFx | undefined;
   let particles: ParticleLayer | undefined;
 
   const [now, setNow] = createSignal(performance.now());
@@ -101,6 +165,10 @@ function BossFightHud(): JSXElement {
   const [taunt, setTaunt] = createSignal<string | null>(null);
   const [flashing, setFlashing] = createSignal(false);
   const [shownScore, setShownScore] = createSignal(0);
+  const [hypes, setHypes] = createSignal<Hype[]>([]);
+  const [laser, setLaser] = createSignal<Laser | null>(null);
+  let hypeId = 0;
+  let laserId = 0;
   let floaterId = 0;
   let announceId = 0;
   let bannerQueue: Banner[] = [];
@@ -239,6 +307,42 @@ function BossFightHud(): JSXElement {
     for (const name of BODY_FLAGS) document.body.removeAttribute(name);
   };
 
+  const hype = (text: string, color: string, size = 2.2): void => {
+    const id = ++hypeId;
+    // keep hype words off the text you are typing: top band or bottom band
+    const top = Math.random() < 0.5;
+    const y = top ? 4 + Math.random() * 14 : 74 + Math.random() * 16;
+    const x = 8 + Math.random() * 84;
+    const rotate = (Math.random() - 0.5) * 30;
+    setHypes((h) => [...h.slice(-5), { id, text, x, y, rotate, color, size }]);
+    setTimeout(() => setHypes((h) => h.filter((it) => it.id !== id)), 1300);
+  };
+
+  const whiteFlash = (strength = 0.6, ms = 450): void => {
+    animate(flashRef, [{ opacity: strength }, { opacity: 0 }], {
+      duration: ms,
+      easing: "ease-out",
+    });
+  };
+
+  const fireLaser = (): void => {
+    const caret = mainCaretPosition();
+    const boss = bossCenter();
+    const from = caret
+      ? { x: caret.x - window.scrollX, y: caret.y - window.scrollY }
+      : { x: window.innerWidth / 2, y: window.innerHeight * 0.6 };
+    const dx = boss.x - from.x;
+    const dy = boss.y - from.y;
+    setLaser({
+      id: ++laserId,
+      x: from.x,
+      y: from.y,
+      length: Math.hypot(dx, dy),
+      angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+    });
+    setTimeout(() => setLaser(null), 900);
+  };
+
   const stopChargePulse = (): void => {
     chargePulse?.cancel();
     chargePulse = undefined;
@@ -282,6 +386,40 @@ function BossFightHud(): JSXElement {
       bossFightPowerWord(earned.kind);
     }
 
+    // soundtrack + background follow the hype level
+    const live = bossFight.started() && isTestActive();
+    const combo = bossFight.combo();
+    const inFever = bossFight.feverUntil() > performance.now();
+    let level = 0;
+    if (live) {
+      if (combo >= 100 || (inFever && combo >= 75)) level = 3;
+      else if (inFever || combo >= 50) level = 2;
+      else if (combo >= 15) level = 1;
+    }
+    if (live) {
+      startMusic();
+      setMusicIntensity(level);
+    } else {
+      stopMusic();
+    }
+    const bgLevel = live
+      ? Math.max(level, bossFight.phase2() ? 1 : 0, bossFight.mutator() ? 2 : 0)
+      : 0;
+    background?.set(
+      bgLevel,
+      bossFight.phase2()
+        ? cssVar("--error-color", "#c9594b")
+        : cssVar("--main-color", "#7fb069"),
+    );
+    const mutator = bossFight.mutator()?.id;
+    for (const [flag, id] of [
+      ["data-gt-disco", "disco"],
+      ["data-gt-earthquake", "earthquake"],
+    ] as const) {
+      if (live && mutator === id) document.body.setAttribute(flag, "");
+      else document.body.removeAttribute(flag);
+    }
+
     // rolling score counter
     const target = bossFight.score();
     const shown = shownScore();
@@ -305,6 +443,8 @@ function BossFightHud(): JSXElement {
         setAnnounce(null);
         setTaunt(null);
         setShownScore(0);
+        setHypes([]);
+        setLaser(null);
         saidHurt = false;
         stopChargePulse();
         clearBodyFlags();
@@ -328,10 +468,42 @@ function BossFightHud(): JSXElement {
         float(`${e.damage}`, e.shielded ? "sub" : "text");
         sparksAt(boss.x, boss.y, 3, [bossFight.boss().color, text], 350);
         const caret = mainCaretPosition();
-        if (caret && performance.now() < bossFight.feverUntil()) {
-          sparksAt(caret.x - window.scrollX, caret.y - window.scrollY, 4, [
-            main,
-          ]);
+        const combo = bossFight.combo();
+        if (caret && combo >= 15) {
+          const cx = caret.x - window.scrollX;
+          const cy = caret.y - window.scrollY;
+          const inFever = performance.now() < bossFight.feverUntil();
+          let sparks = 1;
+          if (combo >= 100) sparks = 4;
+          else if (combo >= 50 || inFever) sparks = 3;
+          sparksAt(cx, cy, sparks, [main]);
+          if (combo >= 100) {
+            // flames: they rise instead of falling
+            particles?.burst(cx, cy, {
+              count: 3,
+              colors: ["#e07a4f", "#e0c44f", main],
+              speed: 160,
+              size: 5,
+              life: 0.6,
+              gravity: -500,
+              shape: "square",
+            });
+          }
+        }
+        if (bossFight.mutator()?.id === "meteor_shower") {
+          // a meteor streaks in from the top left and slams the boss
+          particles?.burst(boss.x - 260 - Math.random() * 120, boss.y - 320, {
+            count: 2,
+            colors: ["#e07a4f", "#e0c44f"],
+            speed: 1500,
+            size: 7,
+            life: 0.25,
+            gravity: 0,
+            angle: Math.atan2(320, 300),
+            spread: 0.15,
+          });
+          sparksAt(boss.x, boss.y, 6, ["#e07a4f", "#e0c44f"], 500);
+          if (Math.random() < 0.3) sfx.meteor();
         }
         if (bossFight.combo() % 5 === 0) {
           animate(
@@ -354,6 +526,7 @@ function BossFightHud(): JSXElement {
         sfx.crit();
         flashBoss();
         float(`CRIT ${e.damage}`, "main", true, 20);
+        if (Math.random() < 0.35) hype(pick(HYPE) ?? "W", main);
         sparksAt(boss.x, boss.y, 22, [main, text, bossFight.boss().color], 650);
         shakeScreen(5, 220);
         punch(1.015);
@@ -410,7 +583,10 @@ function BossFightHud(): JSXElement {
         flashBoss();
         float(`${e.damage}`, "main", true, 10);
         sparksAt(boss.x, boss.y, e.perfect ? 40 : 18, [main, text], 600);
-        if (e.perfect) punch(1.03);
+        if (e.perfect) {
+          punch(1.03);
+          hype("PERFECT", main, 2.6);
+        }
         animate(
           portraitRef,
           [
@@ -522,7 +698,8 @@ function BossFightHud(): JSXElement {
           title: `${e.relic.name}${e.count > 1 ? ` x${e.count}` : ""}`,
           sub: `relic: ${e.relic.text}`,
           tone: "main",
-          ms: 1800,
+          ms: 2400,
+          reel: RELICS.map((r) => r.name),
         });
         break;
       case "revive":
@@ -584,6 +761,17 @@ function BossFightHud(): JSXElement {
           },
           true,
         );
+        whiteFlash(0.35, 350);
+        if (e.streak >= 2) {
+          sfx.streak(e.streak);
+          shout(
+            STREAK_NAMES[e.streak] ?? `RAMPAGE x${e.streak}`,
+            main,
+            4 + Math.min(e.streak, 5) * 0.4,
+          );
+        }
+        if (e.overkill) hype("OVERKILL", error, 3);
+        hype(pick(HYPE) ?? "GG", text);
         break;
       case "spawn":
         pendingSpawn = true;
@@ -620,8 +808,57 @@ function BossFightHud(): JSXElement {
           life: 1.4,
         });
         break;
+      case "overdriveReady":
+        sfx.ready();
+        hype("OVERDRIVE READY", main, 2.4);
+        break;
+      case "ultimate": {
+        sfx.ultimate();
+        fireLaser();
+        shout(`OVERDRIVE -${e.damage}`, main, 5);
+        setTimeout(() => {
+          const b = bossCenter();
+          whiteFlash(0.8, 600);
+          shakeScreen(22, 650);
+          punch(1.06, 400);
+          flashBoss();
+          particles?.burst(b.x, b.y, {
+            count: 220,
+            colors: [main, text, "#ffffff", bossFight.boss().color],
+            speed: 1100,
+            shape: "square",
+            size: 7,
+            life: 1.3,
+          });
+          hype(pick(HYPE) ?? "HIM", main, 3);
+        }, 250);
+        break;
+      }
+      case "phase":
+        sfx.phase();
+        whiteFlash(0.5, 500);
+        shout("PHASE 2", error, 5);
+        shakeScreen(12, 500);
+        say(bossFight.boss().lines.hurt, true);
+        break;
+      case "mutator":
+        showBanner(
+          {
+            title: e.mutator.name,
+            sub: e.mutator.text,
+            tone: "main",
+            ms: 2200,
+            reel: MUTATORS.map((m) => m.name),
+          },
+          true,
+        );
+        whiteFlash(0.25, 300);
+        break;
+      case "mutatorEnd":
+        break;
       case "dead":
         stopChargePulse();
+        stopMusic();
         sfx.dead();
         showBanner(
           {
@@ -647,10 +884,14 @@ function BossFightHud(): JSXElement {
     wrapper.style.filter = bossFight.blurred() ? "blur(5px)" : "";
   });
 
-  const onResize = (): void => particles?.resize();
+  const onResize = (): void => {
+    particles?.resize();
+    background?.resize();
+  };
 
   onMount(() => {
     if (canvasRef) particles = new ParticleLayer(canvasRef);
+    if (bgCanvasRef) background = new BackgroundFx(bgCanvasRef);
     window.addEventListener("resize", onResize);
     // idle bob on the boss
     animate(
@@ -675,6 +916,8 @@ function BossFightHud(): JSXElement {
     clearTimeout(tauntTimeout);
     chaosTimeouts.forEach((t) => clearTimeout(t));
     window.removeEventListener("resize", onResize);
+    stopMusic();
+    background?.stop();
     stopChargePulse();
     powerWords.reset();
     clearBodyFlags();
@@ -711,6 +954,14 @@ function BossFightHud(): JSXElement {
       const count = bossFight.relics()[r.id];
       return count > 0 ? [{ ...r, count }] : [];
     });
+  const portraitFilter = (): string => {
+    if (frozen()) return "hue-rotate(170deg) saturate(0.7) brightness(1.15)";
+    if (bossFight.phase2()) return "saturate(1.4) contrast(1.15)";
+    return "";
+  };
+  const portraitScale = (): number =>
+    (bossFight.mutator()?.id === "big_head" ? 1.7 : 1) *
+    (bossFight.phase2() ? 1.12 : 1);
   const comboSize = (): string => {
     const c = bossFight.combo();
     if (c >= 100) return "text-6xl";
@@ -733,23 +984,30 @@ function BossFightHud(): JSXElement {
       {/* boss portrait */}
       <div class="relative size-24">
         <div ref={(el) => (portraitRef = el)} class="size-full">
-          <div
-            class="size-full transition-[filter] duration-300"
-            style={{
-              filter: frozen()
-                ? "hue-rotate(170deg) saturate(0.7) brightness(1.15)"
-                : "",
-            }}
-          >
-            <BossPortrait
-              boss={portraitBoss()}
-              angry={bossFight.charging() || bossFight.raged()}
-              shield={bossFight.shield()}
-            />
+          <div class="size-full">
+            <div
+              class="size-full transition-[filter,transform] duration-300"
+              style={{
+                filter: portraitFilter(),
+                transform: `scale(${portraitScale()})`,
+              }}
+            >
+              <BossPortrait
+                boss={portraitBoss()}
+                angry={
+                  bossFight.charging() ||
+                  bossFight.raged() ||
+                  bossFight.phase2()
+                }
+                shield={bossFight.shield()}
+              />
+            </div>
           </div>
         </div>
         <For each={floaters()}>{(f) => <FloatingNumber floater={f} />}</For>
-        <Show when={taunt()}>{(line) => <TauntBubble text={line()} />}</Show>
+        <Show when={taunt()} keyed>
+          {(line) => <TauntBubble text={line} />}
+        </Show>
       </div>
 
       {/* boss info */}
@@ -759,6 +1017,9 @@ function BossFightHud(): JSXElement {
           <span class="truncate text-sm text-sub">
             {bossFight.boss().title}
           </span>
+          <Show when={bossFight.phase2()}>
+            <span class="rounded bg-error px-2 text-xs text-bg">phase 2</span>
+          </Show>
           <Show when={bossFight.raged()}>
             <span class="rounded bg-error px-2 text-xs text-bg">enraged</span>
           </Show>
@@ -905,10 +1166,27 @@ function BossFightHud(): JSXElement {
             <i class="fas fa-fw fa-star"></i> {shownScore()}
           </span>
         </div>
+        <OverdriveMeter
+          value={bossFight.overdrive()}
+          charge={bossFight.ultCharge()}
+        />
       </div>
 
       {/* status + relics row */}
       <div class="col-span-3 flex flex-wrap items-center gap-2 text-xs">
+        <Show when={bossFight.mutator()}>
+          {(m) => (
+            <span class="rounded bg-text px-2 py-0.5 text-bg">
+              <i class="fas fa-fw fa-dice-d20"></i> {m().name}{" "}
+              {secondsLeft(bossFight.mutatorUntil())}s
+            </span>
+          )}
+        </Show>
+        <Show when={bossFight.killStreak() >= 2}>
+          <span class="rounded bg-error px-2 py-0.5 text-bg">
+            <i class="fas fa-fw fa-skull"></i> streak x{bossFight.killStreak()}
+          </span>
+        </Show>
         <Show when={fever()}>
           <span class="rounded bg-main px-2 py-0.5 text-bg">
             <i class="fas fa-fw fa-fire"></i> FEVER 2x{" "}
@@ -955,10 +1233,19 @@ function BossFightHud(): JSXElement {
         </button>
       </div>
 
-      <Show when={banner()}>{(b) => <BannerView banner={b()} />}</Show>
-      <Show when={announce()}>{(a) => <Announcer announce={a()} />}</Show>
+      <Show when={banner()} keyed>
+        {(b) => <BannerView banner={b} />}
+      </Show>
+      <Show when={announce()} keyed>
+        {(a) => <Announcer announce={a} />}
+      </Show>
 
       <Portal>
+        {/* speed lines behind the page */}
+        <canvas
+          ref={(el) => (bgCanvasRef = el)}
+          class="pointer-events-none fixed inset-0 -z-10 size-full"
+        ></canvas>
         <canvas
           ref={(el) => (canvasRef = el)}
           class="pointer-events-none fixed inset-0 z-50 size-full"
@@ -980,6 +1267,16 @@ function BossFightHud(): JSXElement {
             opacity: fever() ? 1 : 0,
           }}
         ></div>
+        {/* white flash for the big moments */}
+        <div
+          ref={(el) => (flashRef = el)}
+          class="pointer-events-none fixed inset-0 z-40 bg-text"
+          style={{ opacity: 0 }}
+        ></div>
+        <Show when={laser()} keyed>
+          {(l) => <LaserBeam laser={l} />}
+        </Show>
+        <For each={hypes()}>{(h) => <HypeWord hype={h} />}</For>
       </Portal>
     </div>
   );
@@ -1086,7 +1383,42 @@ function Announcer(props: { announce: Announce }): JSXElement {
 
 function BannerView(props: { banner: Banner }): JSXElement {
   let ref: HTMLDivElement | undefined;
+  // keyed: every banner mounts fresh, its props never change
+  const banner = untrack(() => props.banner);
+  const reel = banner.reel;
+  const [title, setTitle] = createSignal(
+    reel ? (pick(reel) ?? "") : banner.title,
+  );
+  const [landed, setLanded] = createSignal(reel === undefined);
+  const timeouts: ReturnType<typeof setTimeout>[] = [];
+  onCleanup(() => timeouts.forEach((t) => clearTimeout(t)));
   onMount(() => {
+    if (reel) {
+      // slot machine: fast flips that slow down, then land
+      let flips = 0;
+      const total = 12;
+      const flip = (): void => {
+        flips++;
+        if (flips >= total) {
+          setTitle(banner.title);
+          setLanded(true);
+          sfx.relic();
+          animate(
+            ref,
+            [
+              { transform: "translate(-50%, -50%) scale(1.25)" },
+              { transform: "translate(-50%, -50%) scale(1)" },
+            ],
+            { duration: 220, easing: "ease-out" },
+          );
+          return;
+        }
+        setTitle(pick(reel) ?? "");
+        sfx.tick();
+        timeouts.push(setTimeout(flip, 40 + flips * flips * 2.2));
+      };
+      timeouts.push(setTimeout(flip, 40));
+    }
     animate(
       ref,
       [
@@ -1110,9 +1442,121 @@ function BannerView(props: { banner: Banner }): JSXElement {
           "text-sub": props.banner.tone === "sub",
         })}
       >
-        {props.banner.title}
+        {title()}
       </div>
-      <div class="text-sm text-sub">{props.banner.sub}</div>
+      <div class={cn("text-sm text-sub", !landed() && "opacity-0")}>
+        {props.banner.sub}
+      </div>
+    </div>
+  );
+}
+
+function OverdriveMeter(props: { value: number; charge: number }): JSXElement {
+  const ready = (): boolean => props.value >= 100;
+  const fill = (): string =>
+    ready() ? `${(props.charge / ULT_KEYS) * 100}%` : `${props.value}%`;
+  return (
+    <div class="grid gap-1">
+      <div class="flex justify-between text-xs">
+        <span class={ready() ? "text-main" : "text-sub"}>
+          <i class="fas fa-fw fa-meteor"></i>{" "}
+          {ready() ? `type ${ULT_KEYS} clean to fire` : "overdrive"}
+        </span>
+        <span class="text-sub tabular-nums">
+          {ready()
+            ? `${props.charge}/${ULT_KEYS}`
+            : `${Math.floor(props.value)}%`}
+        </span>
+      </div>
+      <div class="h-2 overflow-hidden rounded bg-bg">
+        <div
+          class={cn(
+            "h-full transition-[width] duration-150",
+            ready() ? "bg-main" : "bg-text",
+          )}
+          style={{ width: fill(), opacity: ready() ? 1 : 0.55 }}
+        ></div>
+      </div>
+    </div>
+  );
+}
+
+function LaserBeam(props: { laser: Laser }): JSXElement {
+  let ref: HTMLDivElement | undefined;
+  onMount(() => {
+    const a = props.laser.angle;
+    animate(
+      ref,
+      [
+        { transform: `rotate(${a}deg) scale(0, 0.2)`, opacity: 1 },
+        { transform: `rotate(${a}deg) scale(1, 1.6)`, opacity: 1, offset: 0.3 },
+        { transform: `rotate(${a}deg) scale(1, 1)`, opacity: 1, offset: 0.7 },
+        { transform: `rotate(${a}deg) scale(1, 0)`, opacity: 0 },
+      ],
+      { duration: 850, easing: "ease-out", fill: "forwards" },
+    );
+  });
+  return (
+    <div
+      ref={(el) => (ref = el)}
+      class="pointer-events-none fixed z-50 grid origin-left items-center rounded-full bg-main"
+      style={{
+        left: `${props.laser.x}px`,
+        top: `${props.laser.y - 14}px`,
+        width: `${props.laser.length}px`,
+        height: "28px",
+        transform: `rotate(${props.laser.angle}deg)`,
+      }}
+    >
+      <div class="mx-2 h-2 rounded-full bg-text"></div>
+    </div>
+  );
+}
+
+function HypeWord(props: { hype: Hype }): JSXElement {
+  let ref: HTMLDivElement | undefined;
+  onMount(() => {
+    const r = props.hype.rotate;
+    animate(
+      ref,
+      [
+        {
+          transform: `translate(-50%, -50%) rotate(${r}deg) scale(0.2)`,
+          opacity: 0,
+        },
+        {
+          transform: `translate(-50%, -50%) rotate(${r}deg) scale(1.25)`,
+          opacity: 1,
+          offset: 0.2,
+        },
+        {
+          transform: `translate(-50%, -50%) rotate(${r}deg) scale(1)`,
+          opacity: 1,
+          offset: 0.7,
+        },
+        {
+          transform: `translate(-50%, -80%) rotate(${r}deg) scale(1)`,
+          opacity: 0,
+        },
+      ],
+      { duration: 1250, easing: "ease-out", fill: "forwards" },
+    );
+  });
+  return (
+    <div
+      ref={(el) => (ref = el)}
+      class="pointer-events-none fixed z-50 whitespace-nowrap"
+      style={{
+        left: `${props.hype.x}%`,
+        top: `${props.hype.y}%`,
+        color: props.hype.color,
+        "font-size": `${props.hype.size}rem`,
+        "line-height": "1",
+        "text-shadow": "0 3px 0 var(--bg-color)",
+        transform: "translate(-50%, -50%)",
+      }}
+    >
+      {props.hype.text}
     </div>
   );
 }

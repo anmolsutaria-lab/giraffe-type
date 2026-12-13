@@ -107,9 +107,48 @@ body[data-gt-fever] [data-ui-element="caret"] {
   background: var(--main-color);
 }
 
+/* ---- mutator: disco inferno (hue spins, lightness stays readable) ---- */
+body[data-gt-disco] #typingTest,
+body[data-gt-disco] header,
+body[data-gt-disco] footer {
+  animation: gt-disco 1.6s linear infinite;
+}
+@keyframes gt-disco {
+  from {
+    filter: hue-rotate(0deg) saturate(1.6);
+  }
+  to {
+    filter: hue-rotate(360deg) saturate(1.6);
+  }
+}
+
+/* ---- mutator: earthquake (whole test area rumbles) ---- */
+body[data-gt-earthquake] #typingTest {
+  animation: gt-rumble 0.16s linear infinite;
+}
+@keyframes gt-rumble {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: -2px 1px;
+  }
+  50% {
+    translate: 2px -1px;
+  }
+  75% {
+    translate: -1px -2px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   body[data-gt-quake] [data-ui-element="wordsWrapper"],
   body[data-gt-dizzy] [data-ui-element="words"],
+  body[data-gt-disco] #typingTest,
+  body[data-gt-disco] header,
+  body[data-gt-disco] footer,
+  body[data-gt-earthquake] #typingTest,
   [data-gt-power] [data-ui-element="letter"] {
     animation: none;
   }

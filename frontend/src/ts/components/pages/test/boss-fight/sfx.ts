@@ -86,11 +86,13 @@ function noise({
   vol = 0.3,
   freq = 800,
   delay = 0,
+  filterType = "lowpass",
 }: {
   dur?: number;
   vol?: number;
   freq?: number;
   delay?: number;
+  filterType?: BiquadFilterType;
 } = {}): void {
   const a = audio();
   if (!a) return;
@@ -103,7 +105,7 @@ function noise({
   const src = a.ctx.createBufferSource();
   src.buffer = noiseBuffer;
   const filter = a.ctx.createBiquadFilter();
-  filter.type = "lowpass";
+  filter.type = filterType;
   filter.frequency.setValueAtTime(freq, t);
   const gain = a.ctx.createGain();
   gain.gain.setValueAtTime(vol, t);
@@ -220,8 +222,146 @@ export const sfx = {
     tone(110, { dur: 0.6, type: "sawtooth", vol: 0.12, slideTo: 55 });
     noise({ dur: 0.4, vol: 0.25, freq: 300 });
   },
+  ultimate(): void {
+    tone(120, { dur: 0.9, type: "sawtooth", vol: 0.18, slideTo: 2400 });
+    tone(60, { dur: 1.1, type: "sine", vol: 0.6, slideTo: 25, delay: 0.6 });
+    noise({ dur: 1.0, vol: 0.6, freq: 1200, delay: 0.6 });
+    [523, 784, 1047, 1568, 2093].forEach((f, i) => {
+      tone(f, { dur: 0.25, type: "square", vol: 0.06, delay: 0.7 + i * 0.06 });
+    });
+  },
+  ready(): void {
+    [659, 880, 1319].forEach((f, i) => {
+      tone(f, { dur: 0.12, type: "square", vol: 0.07, delay: i * 0.08 });
+    });
+  },
+  tick(): void {
+    tone(1800, { dur: 0.02, type: "square", vol: 0.04 });
+  },
+  phase(): void {
+    noise({ dur: 0.8, vol: 0.4, freq: 400 });
+    tone(80, { dur: 0.9, type: "sawtooth", vol: 0.16, slideTo: 40 });
+    tone(55, { dur: 0.9, type: "sawtooth", vol: 0.12, slideTo: 27 });
+  },
+  streak(n: number): void {
+    const base = 440 * 2 ** (Math.min(n, 6) / 6);
+    [1, 1.25, 1.5, 2].forEach((m, i) => {
+      tone(base * m, { dur: 0.15, type: "square", vol: 0.07, delay: i * 0.07 });
+    });
+  },
+  meteor(): void {
+    noise({ dur: 0.12, vol: 0.12, freq: 600 });
+  },
   shieldBreak(): void {
     noise({ dur: 0.3, vol: 0.3, freq: 8000 });
     tone(1760, { dur: 0.25, type: "triangle", vol: 0.1, slideTo: 440 });
   },
 };
+
+// ---- procedural soundtrack: layers in with intensity (0-3)
+
+const BPM = [112, 124, 136, 150];
+// a minor-ish loop: A F C G, one root per bar
+const ROOTS = [55, 43.65, 65.41, 49];
+const ARP = [0, 3, 7, 10, 12, 10, 7, 3];
+
+let musicTimer: ReturnType<typeof setInterval> | undefined;
+let nextNoteTime = 0;
+let step = 0;
+let intensity = 0;
+
+export function setMusicIntensity(level: number): void {
+  intensity = Math.max(0, Math.min(3, level));
+}
+
+function playStep(at: number): void {
+  const a = audio();
+  if (!a) return;
+  const delay = Math.max(0, at - a.ctx.currentTime);
+  const beat = step % 4 === 0;
+  const bar = Math.floor(step / 16) % ROOTS.length;
+  const root = ROOTS[bar] as number;
+
+  // kick: a heartbeat at 0, four on the floor from 1 up
+  if (beat && (intensity > 0 || step % 8 === 0)) {
+    tone(150, {
+      dur: 0.14,
+      type: "sine",
+      vol: intensity >= 3 ? 0.45 : 0.3,
+      delay,
+      slideTo: 42,
+    });
+  }
+  if (intensity >= 1) {
+    // hats
+    if (step % 2 === 1) {
+      noise({
+        dur: 0.03,
+        vol: 0.05,
+        freq: 7000,
+        delay,
+        filterType: "highpass",
+      });
+    }
+    if (step % 4 === 2) {
+      noise({
+        dur: 0.06,
+        vol: 0.08,
+        freq: 6000,
+        delay,
+        filterType: "highpass",
+      });
+    }
+  }
+  if (intensity >= 2) {
+    // snare on 2 and 4
+    if (step % 16 === 4 || step % 16 === 12) {
+      noise({
+        dur: 0.14,
+        vol: 0.18,
+        freq: 2500,
+        delay,
+        filterType: "bandpass",
+      });
+      tone(190, { dur: 0.08, type: "triangle", vol: 0.1, delay });
+    }
+    // bass on the offbeat eighths
+    if (step % 4 === 2 || step % 4 === 0) {
+      tone(root * 2, { dur: 0.16, type: "sawtooth", vol: 0.05, delay });
+      tone(root, { dur: 0.18, type: "triangle", vol: 0.14, delay });
+    }
+  }
+  if (intensity >= 3) {
+    const semis = ARP[step % ARP.length] as number;
+    tone(root * 8 * 2 ** (semis / 12), {
+      dur: 0.09,
+      type: "square",
+      vol: 0.035,
+      delay,
+    });
+  }
+}
+
+function scheduleMusic(): void {
+  const a = audio();
+  if (!a) return;
+  const sixteenth = 60 / (BPM[intensity] as number) / 4;
+  if (nextNoteTime < a.ctx.currentTime) nextNoteTime = a.ctx.currentTime + 0.05;
+  while (nextNoteTime < a.ctx.currentTime + 0.12) {
+    playStep(nextNoteTime);
+    nextNoteTime += sixteenth;
+    step = (step + 1) % 64;
+  }
+}
+
+export function startMusic(): void {
+  if (musicTimer !== undefined) return;
+  step = 0;
+  nextNoteTime = 0;
+  musicTimer = setInterval(scheduleMusic, 25);
+}
+
+export function stopMusic(): void {
+  clearInterval(musicTimer);
+  musicTimer = undefined;
+}
