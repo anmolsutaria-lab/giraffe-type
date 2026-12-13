@@ -322,7 +322,7 @@ describe("app shell routing", () => {
   });
 
   describe("background data", () => {
-    it("shows about straight away while its data loads", async () => {
+    it("shows about straight away without fetching backend data", async () => {
       const responses = [
         getContributorsQueryOptions().queryKey,
         getSupportersQueryOptions().queryKey,
@@ -339,11 +339,12 @@ describe("app shell routing", () => {
       await app.settle();
 
       expect(app.shownPage()).toBe("about");
+      // giraffetype: the about page is static, no backend fetches
       expect(responses.map((response) => response.started())).toEqual([
-        true,
-        true,
-        true,
-        true,
+        false,
+        false,
+        false,
+        false,
       ]);
     });
 
@@ -1174,7 +1175,7 @@ describe("app shell routing", () => {
   });
 
   describe("preloading", () => {
-    it("starts about's background fetches when hovering a link to it", async () => {
+    it("starts no backend fetches when hovering a link to about", async () => {
       const responses = [
         getContributorsQueryOptions().queryKey,
         getSupportersQueryOptions().queryKey,
@@ -1192,10 +1193,10 @@ describe("app shell routing", () => {
       expect(app.shownPage()).toBe("settings");
       expect(app.url()).toBe("/settings");
       expect(responses.map((response) => response.started())).toEqual([
-        true,
-        true,
-        true,
-        true,
+        false,
+        false,
+        false,
+        false,
       ]);
     });
 
@@ -1233,20 +1234,35 @@ describe("app shell routing", () => {
     it("switches preloading off and on from the debug handle", async () => {
       // the debug handle loads app modules: import it after the harness mocks
       await import("../../src/ts/dev/expose");
-      const contributors = slowResponse(getContributorsQueryOptions().queryKey);
+      const selection = {
+        type: "allTime",
+        mode: "time",
+        mode2: "60",
+        language: "english",
+        friendsOnly: false,
+        previous: false,
+      } as const;
+      const entries = slowResponse(
+        getLeaderboardQueryOptions({ ...selection, page: 1 }).queryKey,
+      );
       const app = renderApp({
         url: "/settings",
-        queryResponses: [contributors.response],
+        queryData: [[serverConfigurationKey, {}]],
+        queryResponses: [entries.response],
       });
       await app.settle();
+      const leaderboard = {
+        to: "/leaderboards",
+        search: { type: "allTime", mode: "time", mode2: "60", page: 2 },
+      } as const;
 
       window.__mt.setPreloading(false);
-      await app.hover({ to: "/about" });
-      expect(contributors.started()).toBe(false);
+      await app.hover(leaderboard);
+      expect(entries.started()).toBe(false);
 
       window.__mt.setPreloading(true);
-      await app.hover({ to: "/about" });
-      expect(contributors.started()).toBe(true);
+      await app.hover(leaderboard);
+      expect(entries.started()).toBe(true);
     });
 
     it.each([

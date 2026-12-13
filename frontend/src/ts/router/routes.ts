@@ -18,6 +18,7 @@ import { isResultsReady, waitForResultsReady } from "../collections/results";
 import { UserDataLoadError } from "../utils/user-data-load-error";
 import { PageSwitcher } from "../components/core/PageSwitcher";
 import { AboutPage } from "../components/pages/AboutPage";
+import { GamemodesPage } from "../components/pages/gamemodes/GamemodesPage";
 import { AccountSettingsPage } from "../components/pages/account-settings/AccountSettingsPage";
 import { AccountPage } from "../components/pages/account/AccountPage";
 import { FriendsPage } from "../components/pages/connections/FriendsPage";
@@ -33,12 +34,6 @@ import {
   getRankQueryOptions,
 } from "../queries/leaderboards";
 import { getUserProfile } from "../queries/profile";
-import {
-  getContributorsQueryOptions,
-  getSpeedHistogramQueryOptions,
-  getSupportersQueryOptions,
-  getTypingStatsQueryOptions,
-} from "../queries/public";
 import { getServerConfigurationQueryOptions } from "../queries/server-configuration";
 import { AccountSettingsSearchSchema } from "../states/account-settings";
 import {
@@ -64,6 +59,7 @@ export type PageName =
   | "loading"
   | "test"
   | "about"
+  | "gamemodes"
   | "settings"
   | "account"
   | "login"
@@ -286,13 +282,13 @@ const about = createRoute({
   path: "/about",
   staticData: { page: "about" },
   component: createRouterPage(AboutPage),
-  // background data: start the fetches, the page shows its section loaders
-  loader: ({ context: { queryClient } }) => {
-    void queryClient.query(getContributorsQueryOptions()).catch(noop);
-    void queryClient.query(getSupportersQueryOptions()).catch(noop);
-    void queryClient.query(getTypingStatsQueryOptions()).catch(noop);
-    void queryClient.query(getSpeedHistogramQueryOptions()).catch(noop);
-  },
+});
+
+const gamemodes = createRoute({
+  getParentRoute: () => userDataRoute,
+  path: "/gamemodes",
+  staticData: { page: "gamemodes" },
+  component: createRouterPage(GamemodesPage),
 });
 
 const settings = createRoute({
@@ -436,6 +432,7 @@ export const routeTree = root.addChildren([
     test,
     leaderboards,
     about,
+    gamemodes,
     settings,
     login,
     account,

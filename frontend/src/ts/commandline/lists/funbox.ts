@@ -3,6 +3,7 @@ import * as TestLogic from "../../test/test-logic";
 import { getAllFunboxes, checkCompatibility } from "@monkeytype/funbox";
 import { Command, CommandsSubgroup } from "../types";
 import { getActiveFunboxNames } from "../../test/engine/funbox/list";
+import { isGamemodeFunbox } from "../../constants/gamemodes";
 
 const list: Command[] = [
   {
@@ -19,7 +20,10 @@ const list: Command[] = [
   },
 ];
 
-for (const funbox of getAllFunboxes()) {
+// game modes live on the gamemodes page, not in the funbox list
+for (const funbox of getAllFunboxes().filter(
+  (it) => !isGamemodeFunbox(it.name),
+)) {
   list.push({
     id: `changeFunbox${funbox.name}`,
     display: funbox.name.replace(/_/g, " "),

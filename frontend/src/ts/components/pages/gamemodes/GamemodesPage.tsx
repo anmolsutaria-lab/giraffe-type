@@ -1,0 +1,156 @@
+import { For, JSXElement, Show } from "solid-js";
+
+import { setConfig } from "../../../config/setters";
+import { getConfig } from "../../../config/store";
+import {
+  Gamemode,
+  GAMEMODES,
+  isGamemodeFunbox,
+} from "../../../constants/gamemodes";
+import { navigate } from "../../../router/navigate";
+import { BOSSES } from "../../../test/engine/funbox/boss-fight";
+import { cn } from "../../../utils/cn";
+import { Button } from "../../common/Button";
+import { H2 } from "../../common/Headers";
+import { BossPortrait } from "../test/BossPortrait";
+
+function isActive(mode: Gamemode): boolean {
+  return mode.status === "playable" && getConfig.funbox.includes(mode.funbox);
+}
+
+function play(mode: Gamemode): void {
+  if (mode.status !== "playable") return;
+  // one game mode at a time, regular funboxes can stay on
+  const others = getConfig.funbox.filter((it) => !isGamemodeFunbox(it));
+  setConfig("funbox", [...others, mode.funbox]);
+  // the modes need room to breathe
+  if (getConfig.mode !== "time" || getConfig.time < 60) {
+    setConfig("mode", "time");
+    setConfig("time", 60);
+  }
+  void navigate({ to: "/" });
+}
+
+function stop(mode: Gamemode): void {
+  if (mode.status !== "playable") return;
+  setConfig(
+    "funbox",
+    getConfig.funbox.filter((it) => it !== mode.funbox),
+  );
+}
+
+export function GamemodesPage(): JSXElement {
+  const playable = GAMEMODES.filter((it) => it.status === "playable");
+  const soon = GAMEMODES.filter((it) => it.status === "soon");
+
+  return (
+    <div class="content-grid grid gap-8">
+      <section class="grid gap-2">
+        <H2 fa={{ icon: "fa-gamepad" }} text="gamemodes" />
+        <p class="text-sub">
+          giraffetype exclusives. pick one and the typing test turns into a
+          game.
+        </p>
+      </section>
+
+      <For each={playable}>{(mode) => <FeaturedMode mode={mode} />}</For>
+
+      <section class="grid gap-4">
+        <div class="text-sm text-sub">coming soon</div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <For each={soon}>
+            {(mode) => (
+              <div class="grid gap-2 rounded-xl bg-sub-alt p-5 opacity-60">
+                <div class="flex items-center gap-3 text-xl text-text">
+                  <i class={cn("fas fa-fw", mode.icon)}></i>
+                  {mode.title}
+                </div>
+                <div class="text-sm text-sub">{mode.tagline}</div>
+              </div>
+            )}
+          </For>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function FeaturedMode(props: { mode: Gamemode }): JSXElement {
+  return (
+    <section
+      class={cn(
+        "grid gap-6 rounded-xl bg-sub-alt p-6 md:p-8",
+        isActive(props.mode) && "outline-2 outline-main",
+      )}
+    >
+      <div class="flex flex-wrap items-center gap-4">
+        <i class={cn("fas fa-fw text-4xl text-main", props.mode.icon)}></i>
+        <div class="grid">
+          <div class="text-3xl text-text">{props.mode.title}</div>
+          <div class="text-sub">{props.mode.tagline}</div>
+        </div>
+        <div class="ml-auto flex gap-2">
+          <Show
+            when={isActive(props.mode)}
+            fallback={
+              <Button
+                variant="button"
+                text="play"
+                fa={{ icon: "fa-play", fixedWidth: true }}
+                class="px-6 py-3 text-lg"
+                onClick={() => play(props.mode)}
+              />
+            }
+          >
+            <Button
+              variant="button"
+              text="continue"
+              fa={{ icon: "fa-play", fixedWidth: true }}
+              class="px-6 py-3 text-lg"
+              onClick={() => void navigate({ to: "/" })}
+            />
+            <Button
+              variant="button"
+              text="turn off"
+              fa={{ icon: "fa-times", fixedWidth: true }}
+              class="px-6 py-3 text-lg"
+              onClick={() => stop(props.mode)}
+            />
+          </Show>
+        </div>
+      </div>
+
+      <ul class="grid list-none gap-2 p-0">
+        <For each={props.mode.rules}>
+          {(rule) => (
+            <li class="flex gap-3">
+              <i class="fas fa-fw fa-angle-right mt-1 text-main"></i>
+              <span>{rule}</span>
+            </li>
+          )}
+        </For>
+      </ul>
+
+      <Show when={props.mode.id === "boss_fight"}>
+        <div class="grid gap-3">
+          <div class="text-sm text-sub">the bosses</div>
+          <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            <For each={BOSSES}>
+              {(boss, i) => (
+                <div class="grid justify-items-center gap-2 rounded-lg bg-bg p-4 text-center">
+                  <div class="size-16">
+                    <BossPortrait boss={boss} angry={false} shield={false} />
+                  </div>
+                  <div class="text-text">{boss.name}</div>
+                  <div class="text-xs text-sub">
+                    lv {i() + 1} · {boss.gimmickText}
+                  </div>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+      </Show>
+    </section>
+  );
+}
