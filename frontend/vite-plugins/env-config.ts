@@ -41,7 +41,11 @@ export function envConfig(options: {
             // same origin, vercel.json routes /api/* to the backend service
             "/api",
           ),
-          recaptchaSiteKey: options.env["RECAPTCHA_SITE_KEY"] ?? "",
+          // no backend/signup on giraffetype, google's public test key is fine
+          recaptchaSiteKey: fallback(
+            options.env["RECAPTCHA_SITE_KEY"],
+            "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI",
+          ),
           quickLoginEmail: undefined,
           quickLoginPassword: undefined,
           clientVersion: options.clientVersion,

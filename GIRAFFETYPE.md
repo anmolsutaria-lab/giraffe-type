@@ -36,5 +36,4 @@ The "auth provider failed" and "backend not running" warnings are expected, sinc
 
 1. Import the repo on Vercel.
 2. In the project settings, set Node.js to 24.x.
-3. Add the env var `RECAPTCHA_SITE_KEY`. Google's public test key works: `6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI`.
-4. Deploy.
+3. Deploy. No env vars needed.
