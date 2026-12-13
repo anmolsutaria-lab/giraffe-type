@@ -214,6 +214,32 @@ export class Minefield {
     return index;
   }
 
+  /** arm the word you are on (stalling, hot potato) */
+  armActive(mark: Mark): number | undefined {
+    const active = getActiveWordIndex();
+    if (this.marks.has(active) || this.blown.has(active)) return undefined;
+    if (TestWords.words.get(active) === undefined) return undefined;
+    this.marks.set(active, mark);
+    this.decorate(active);
+    return active;
+  }
+
+  /** every live mine from the word you are on to the edge of the radar */
+  minesAhead(): { index: number; mark: Mark }[] {
+    const active = getActiveWordIndex();
+    const out: { index: number; mark: Mark }[] = [];
+    for (const [index, mark] of this.marks) {
+      if (index < active || this.blown.has(index) || !isMine(mark)) continue;
+      out.push({ index, mark });
+    }
+    return out.sort((a, b) => a.index - b.index);
+  }
+
+  /** the next live mine after a word (domino) */
+  nextMine(after: number): { index: number; mark: Mark } | undefined {
+    return this.minesAhead().find((it) => it.index > after);
+  }
+
   /** all mines ahead jump to new words */
   shuffle(): void {
     const active = getActiveWordIndex();

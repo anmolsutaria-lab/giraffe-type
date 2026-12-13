@@ -20,6 +20,8 @@ import {
   gradeFor as landminesGrade,
   HAZARDS,
   MINES,
+  MUTATORS as LANDMINE_MUTATORS,
+  PERKS,
   PICKUPS,
   ZONES,
 } from "../../../test/engine/funbox/landmines";
@@ -255,6 +257,37 @@ function FeaturedMode(props: { mode: Gamemode }): JSXElement {
                 <div class="grid gap-1 rounded-lg bg-bg p-3">
                   <span class="text-text">{zone.name}</span>
                   <span class="text-xs text-sub">{zone.text}</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+        <div class="grid gap-3">
+          <div class="text-sm text-sub">mutators</div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <For each={LANDMINE_MUTATORS}>
+              {(m) => (
+                <div class="grid gap-1 rounded-lg bg-bg p-3">
+                  <span class="text-text">{m.name.toLowerCase()}</span>
+                  <span class="text-xs text-sub">{m.text}</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+        <div class="grid gap-3">
+          <div class="text-sm text-sub">perks (one per zone)</div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <For each={PERKS}>
+              {(perk) => (
+                <div class="grid gap-1 rounded-lg bg-bg p-3">
+                  <span class="text-text">
+                    <i class={cn("fas fa-fw text-main", perk.icon)}></i>{" "}
+                    {perk.name}
+                  </span>
+                  <span class="text-xs text-sub">
+                    {perk.text} (max {perk.max})
+                  </span>
                 </div>
               )}
             </For>

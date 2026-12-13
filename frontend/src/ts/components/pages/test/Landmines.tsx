@@ -12,13 +12,20 @@ import {
 import { Portal } from "solid-js/web";
 
 import { textInsertedEvent } from "../../../input/helpers/after-input";
-import { getAppliedFunboxes } from "../../../states/test";
+import { getAppliedFunboxes, mainCaretPosition } from "../../../states/test";
 import {
+  comboMultiplier,
+  DETONATOR_KEYS,
   getLandminesDeathReason,
   HazardId,
   isMine,
   landmines,
   landminesChainBlast,
+  landminesDominoDefuse,
+  landminesFieldCleared,
+  MINELAYER_LINES,
+  MUTATORS,
+  PERKS,
   landminesEvent,
   landminesKey,
   landminesLightFuse,
@@ -74,7 +81,47 @@ const HAZARD_FLAGS: Partial<Record<HazardId, string>> = {
   quake: "data-gt-mquake",
   golden: "data-gt-golden",
 };
+const MUTATOR_FLAGS: Partial<Record<string, string>> = {
+  invisible_ink: "data-gt-noink",
+};
+
+const HYPE = [
+  "SHEESH",
+  "LOCKED IN",
+  "COOKING",
+  "NO FEAR",
+  "DIABOLICAL",
+  "BOMB PROOF",
+  "SURGEON",
+  "TOO CLEAN",
+  "STEEL NERVES",
+  "BUILT DIFFERENT",
+  "AURA +1000",
+  "WALK IT OFF",
+  "DANGER ZONE",
+  "MINE GOD",
+  "UNSHAKEABLE",
+  "NO FLINCH",
+  "TIPTOE MASTER",
+  "SAPPER WHO",
+  "FIELD DAY",
+  "ABSOLUTE CINEMA",
+  "LET HIM COOK",
+  "BALLER",
+  "EOD LEGEND",
+  "CLUTCH GENE",
+];
+
+const CHAIN_NAMES: [number, string][] = [
+  [5, "BOMB TECH"],
+  [10, "WIRE WIZARD"],
+  [20, "EOD LEGEND"],
+  [35, "DEFUSAL DEITY"],
+];
+
 const BODY_FLAGS = [
+  "data-gt-noink",
+  "data-gt-lmfever",
   "data-gt-blackout",
   "data-gt-mquake",
   "data-gt-golden",
@@ -117,7 +164,14 @@ const DEFUSE_HYPE = [
 ];
 
 type Tone = "text" | "main" | "error" | "sub";
-type Banner = { title: string; sub: string; tone: Tone; ms: number };
+type Banner = {
+  title: string;
+  sub: string;
+  tone: Tone;
+  ms: number;
+  /** slot machine: flips through these before landing on the title */
+  reel?: string[];
+};
 type Shout = { id: number; text: string; color: string; size: number };
 type Hype = {
   id: number;
@@ -175,6 +229,12 @@ function LandminesHud(): JSXElement {
   let lastHeartbeat = 0;
   let lastFuseTick = 0;
   let nextSapperAt = 0;
+  let lastKeyAt = 0;
+  let idleArmed = -1;
+  const [taunt, setTaunt] = createSignal<string | null>(null);
+  let tauntTimeout: ReturnType<typeof setTimeout> | undefined;
+  let minelayerRef: HTMLDivElement | undefined;
+  let lastTauntAt = 0;
   const timeouts: ReturnType<typeof setTimeout>[] = [];
 
   const typingTest = (): HTMLElement | null =>
@@ -228,8 +288,16 @@ function LandminesHud(): JSXElement {
 
   const hype = (text: string, color: string, size = 2.2): void => {
     const id = ++hypeId;
-    const top = Math.random() < 0.5;
-    const y = top ? 4 + Math.random() * 14 : 76 + Math.random() * 14;
+    // never on the words: above the HUD or below the words box, in px
+    const words = document
+      .querySelector('[data-ui-element="wordsWrapper"]')
+      ?.getBoundingClientRect();
+    const fallbackBottom = window.innerHeight * 0.7;
+    const wordsBottom = words?.bottom ?? fallbackBottom;
+    const below = wordsBottom + 40;
+    const room = window.innerHeight - below - 50;
+    const top = room < 60 || Math.random() < 0.4;
+    const y = top ? 20 + Math.random() * 60 : below + Math.random() * room;
     setHypes((h) => [
       ...h.slice(-5),
       {
@@ -343,6 +411,46 @@ function LandminesHud(): JSXElement {
     timeouts.push(setTimeout(() => document.body.removeAttribute(name), ms));
   };
 
+  const say = (lines: string[], force = false): void => {
+    const t = performance.now();
+    if (!force && t - lastTauntAt < 2200) return;
+    const line = pick(lines);
+    if (line === undefined) return;
+    lastTauntAt = t;
+    clearTimeout(tauntTimeout);
+    setTaunt(line);
+    tauntTimeout = setTimeout(() => setTaunt(null), 2000);
+  };
+
+  const caret = (): { x: number; y: number } => {
+    const c = mainCaretPosition();
+    return c
+      ? { x: c.x - window.scrollX, y: c.y - window.scrollY + 12 }
+      : { x: window.innerWidth / 2, y: window.innerHeight * 0.5 };
+  };
+
+  const keyBurst = (danger: boolean): void => {
+    const { x, y } = caret();
+    const shape = pick(currentVibe().particles) ?? "spark";
+    const fever = landmines.feverUntil() > performance.now();
+    particles?.burst(x, y, {
+      count: danger ? 22 : fever ? 18 : 10,
+      colors: danger ? ["#e0533f", "#ff9a2e", "#fff2c8"] : palette(),
+      speed: danger ? 520 : 380,
+      size: shape === "spark" ? 3 : 4,
+      life: 0.45,
+      shape,
+      gravity: shape === "coin" ? 900 : 650,
+    });
+  };
+
+  const minelayerCenter = (): { x: number; y: number } => {
+    const r = minelayerRef?.getBoundingClientRect();
+    return r
+      ? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      : { x: window.innerWidth / 2, y: 120 };
+  };
+
   const center = (rect: DOMRect | undefined): { x: number; y: number } =>
     rect
       ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
@@ -350,7 +458,8 @@ function LandminesHud(): JSXElement {
 
   const explosion = (rect: DOMRect | undefined, nuke: boolean): void => {
     const { x, y } = center(rect);
-    const scale = nuke ? 2 : 1;
+    const scale =
+      (nuke ? 2 : 1) * (landmines.mutator()?.id === "big_boom" ? 2.5 : 1);
     particles?.burst(x, y, {
       count: 1,
       colors: ["#fff2c8"],
@@ -430,17 +539,37 @@ function LandminesHud(): JSXElement {
   const unsubscribeInput = textInsertedEvent.subscribe((correct) => {
     const index = getActiveWordIndex();
     const mark = field.markAt(index);
+    lastKeyAt = performance.now();
     if (!correct) field.onTypo();
     if (landminesKey(correct, index, mark, field.wordText(index))) failRun();
     if (correct) {
       const danger = isMine(mark);
-      microShake(danger ? 4 : 2.5);
-      colorPulse(paletteColor(), danger ? 0.07 : 0.035);
+      const combo = landmines.combo();
+      microShake(Math.min(7, (danger ? 4 : 2.5) + combo / 30));
+      colorPulse(paletteColor(), danger ? 0.06 : 0.03);
+      keyBurst(danger);
       if (danger) sfx.fuseTick(false);
-      else sfx.hit(Math.min(landmines.streak(), 30));
+      else sfx.hit(Math.min(combo, 40));
+      if (Math.random() < 0.08) {
+        hype(pick(HYPE) ?? "W", pick(palette()) ?? "#fff", 2.2);
+      }
     } else if (!isMine(mark)) {
       sfx.typo();
-      shakeScreen(5, 160);
+      shakeScreen(8, 200);
+      redFlash(0.25, 300);
+      // a sloppy step plants a mine somewhere ahead
+      if (landmines.started() && Math.random() < 0.6) {
+        const planted = field.armRandom("mine");
+        if (planted !== undefined) {
+          timeouts.push(
+            setTimeout(() => {
+              sfx.armed();
+              field.flag(planted, "data-gt-target", 700);
+              hype("TYPO PLANTED A MINE", "#e0533f", 1.8);
+            }, 150),
+          );
+        }
+      }
     }
   });
 
@@ -498,9 +627,41 @@ function LandminesHud(): JSXElement {
       redFlash(0.18, 500);
     }
 
-    // sapper: mines keep appearing ahead
-    if (landmines.hazard()?.id === "sapper" && t >= nextSapperAt) {
-      nextSapperAt = t + 1100;
+    // stalling arms the word you are on
+    const idleLimit = landmines.mutator()?.id === "hot_potato" ? 1000 : 2200;
+    if (
+      landmines.started() &&
+      isTestActive() &&
+      lastKeyAt > 0 &&
+      t - lastKeyAt > idleLimit &&
+      idleArmed !== activeIndex
+    ) {
+      idleArmed = activeIndex;
+      const armed = field.armActive("fuse");
+      if (armed !== undefined) {
+        landminesLightFuse(armed, field.wordText(armed).length);
+        shout("STOP STALLING", "#ff9a2e", 4);
+        redFlash(0.35, 400);
+        shakeScreen(14, 300);
+      }
+    }
+
+    // sapper (and the minelayer): mines keep appearing ahead
+    const boss =
+      landmines.zone().rule === "boss" && landmines.minelayerLeft() > 0;
+    if ((landmines.hazard()?.id === "sapper" || boss) && t >= nextSapperAt) {
+      nextSapperAt = t + (boss ? 1500 : 1100);
+      if (boss) {
+        animate(
+          minelayerRef,
+          [
+            { transform: "translateY(0) rotate(0)" },
+            { transform: "translateY(-10px) rotate(-12deg)" },
+            { transform: "translateY(0) rotate(0)" },
+          ],
+          { duration: 300 },
+        );
+      }
       const index = field.armRandom("mine");
       if (index !== undefined) {
         sfx.armed();
@@ -509,6 +670,16 @@ function LandminesHud(): JSXElement {
     }
 
     setRadar(field.radar(11));
+    const fever = landmines.feverUntil() > t;
+    if (fever && isTestActive()) {
+      document.body.setAttribute("data-gt-lmfever", "");
+    } else {
+      document.body.removeAttribute("data-gt-lmfever");
+    }
+    if (particles) {
+      particles.gravityScale =
+        landmines.mutator()?.id === "low_gravity" ? -0.35 : 1;
+    }
     if (isTestActive() && field.fogActive()) {
       document.body.setAttribute("data-gt-fogzone", "");
     } else {
@@ -518,9 +689,7 @@ function LandminesHud(): JSXElement {
     const live = landmines.started() && isTestActive();
     if (live) {
       startMusic();
-      setMusicIntensity(
-        landmines.streak() >= 10 || landmines.hazard() !== null ? 3 : 2,
-      );
+      setMusicIntensity(3);
     } else {
       stopMusic();
     }
@@ -530,7 +699,7 @@ function LandminesHud(): JSXElement {
         ? ["#e0533f", ...palette().slice(0, 2)]
         : palette(),
       live,
-      1 + Math.min(landmines.streak(), 60) / 40,
+      1 + Math.min(landmines.combo(), 100) / 50,
     );
 
     const target = landmines.score();
@@ -556,6 +725,9 @@ function LandminesHud(): JSXElement {
         setFloaters([]);
         setCracks(0);
         setShownScore(0);
+        setTaunt(null);
+        lastKeyAt = 0;
+        idleArmed = -1;
         lastFinishedRect.clear();
         setVibe(nextVibe(currentVibe()));
         for (const name of BODY_FLAGS) {
@@ -594,6 +766,25 @@ function LandminesHud(): JSXElement {
           });
         }
         explosion(rect, nuke);
+        if (landmines.zone().rule === "boss" && landmines.minelayerLeft() > 0) {
+          say(MINELAYER_LINES.boom, true);
+        }
+        if (landmines.mutator()?.id === "domino") {
+          // the blast sets off the next mine too (no extra life)
+          const next = field.nextMine(e.index);
+          if (next) {
+            landminesChainBlast([next.index]);
+            timeouts.push(
+              setTimeout(() => {
+                field.setBlown(next.index);
+                explosion(field.rect(next.index), false);
+                sfx.boom();
+                shakeScreen(26, 450);
+                hype("DOMINO", "#ff6a3d", 2.6);
+              }, 260),
+            );
+          }
+        }
         if (nuke) {
           sfx.nuke();
           muffle(4.5);
@@ -668,7 +859,7 @@ function LandminesHud(): JSXElement {
         break;
       }
       case "defused": {
-        const rect = lastFinishedRect.get(e.index);
+        const rect = lastFinishedRect.get(e.index) ?? field.rect(e.index);
         const info = MINES[e.kind];
         const { x, y } = center(rect);
         sfx.snip();
@@ -702,6 +893,36 @@ function LandminesHud(): JSXElement {
             info.color,
             3.5 + Math.min(e.chain, 10) * 0.15,
           );
+        }
+        const chainName = CHAIN_NAMES.find(([at]) => at === e.chain)?.[1];
+        if (chainName !== undefined) {
+          showBanner({
+            title: chainName,
+            sub: `${e.chain} defuses in a row`,
+            tone: "main",
+            ms: 1300,
+          });
+          whiteFlash(0.3, 300);
+        }
+        if (landmines.zone().rule === "boss" && landmines.minelayerLeft() > 0) {
+          say(
+            landmines.minelayerLeft() <= 3
+              ? MINELAYER_LINES.low
+              : MINELAYER_LINES.defused,
+          );
+        }
+        if (landmines.mutator()?.id === "domino") {
+          const next = field.nextMine(e.index);
+          if (next && isMine(next.mark)) {
+            const kind = next.mark;
+            timeouts.push(
+              setTimeout(() => {
+                field.disarm(next.index);
+                landminesDominoDefuse(next.index, kind);
+                hype("DOMINO", MINES[kind].color, 2.4);
+              }, 220),
+            );
+          }
         }
         if (Math.random() < 0.45) {
           hype(pick(DEFUSE_HYPE) ?? "CLEAN", pick(palette()) ?? main, 2.2);
@@ -762,6 +983,12 @@ function LandminesHud(): JSXElement {
       case "zone":
         sfx.zone();
         changeVibe();
+        if (e.zone.rule === "boss") {
+          sfx.siren();
+          timeouts.push(
+            setTimeout(() => say(MINELAYER_LINES.spawn, true), 1500),
+          );
+        }
         showBanner(
           {
             title: `ZONE ${e.number}: ${e.zone.name.toUpperCase()}`,
@@ -876,6 +1103,217 @@ function LandminesHud(): JSXElement {
         sfx.newBest();
         shout("NEW BEST", "#f2c84b", 5);
         break;
+      case "combo":
+        sfx.combo(Math.min(6, Math.floor(e.combo / 25) + 1));
+        shout(e.name, pick(palette()) ?? main, 4.5);
+        hype(`${e.combo} COMBO`, pick(palette()) ?? main, 2.8);
+        whiteFlash(0.3, 300);
+        shakeScreen(16, 350);
+        particles?.burst(window.innerWidth / 2, window.innerHeight * 0.3, {
+          count: 140,
+          colors: palette(),
+          speed: 1000,
+          size: 6,
+          life: 1.1,
+          shape: pick(currentVibe().particles) ?? "star",
+        });
+        break;
+      case "comboLost":
+        hype(`${e.combo} COMBO LOST`, "#8a8a8a", 2);
+        break;
+      case "fever":
+        sfx.fever();
+        changeVibe();
+        showBanner(
+          {
+            title: "FEVER",
+            sub: "everything pays double",
+            tone: "main",
+            ms: 1200,
+          },
+          true,
+        );
+        whiteFlash(0.45, 400);
+        shakeScreen(24, 500);
+        for (let i = 0; i < 3; i++) hype("FEVER", pick(palette()) ?? main, 3);
+        break;
+      case "feverEnd":
+        hype("fever over", "#8a8a8a", 1.6);
+        break;
+      case "jackpot": {
+        const { x, y } = caret();
+        sfx.relic();
+        floatAt(
+          new DOMRect(x, y - 30, 0, 0),
+          `JACKPOT +${e.points}`,
+          "#f2c84b",
+        );
+        particles?.burst(x, y, {
+          count: 40,
+          colors: ["#f2c84b", "#fff2c8"],
+          speed: 700,
+          size: 6,
+          life: 1,
+          shape: "coin",
+          gravity: 1100,
+        });
+        break;
+      }
+      case "mega":
+        shout(`MEGA DEFUSE +${e.points}`, "#f2c84b", 5);
+        whiteFlash(0.45, 350);
+        shakeScreen(22, 400);
+        break;
+      case "mutator": {
+        const flag = MUTATOR_FLAGS[e.mutator.id];
+        if (flag !== undefined) document.body.setAttribute(flag, "");
+        sfx.phase();
+        changeVibe();
+        showBanner(
+          {
+            title: e.mutator.name,
+            sub: e.mutator.text,
+            tone: "text",
+            ms: 1500,
+            reel: MUTATORS.map((m) => m.name),
+          },
+          true,
+        );
+        colorPulse(pick(palette()) ?? main, 0.5);
+        shakeScreen(14, 300);
+        break;
+      }
+      case "mutatorEnd": {
+        const flag = MUTATOR_FLAGS[e.mutator.id];
+        if (flag !== undefined) document.body.removeAttribute(flag);
+        break;
+      }
+      case "perk":
+        showBanner({
+          title: e.perk.name.toUpperCase(),
+          sub: `perk: ${e.perk.text}`,
+          tone: "main",
+          ms: 2000,
+          reel: PERKS.map((p) => p.name.toUpperCase()),
+        });
+        break;
+      case "dud": {
+        field.setBlown(e.index);
+        floatAt(rectFor(e.index), "DUD!", "#7fe0a8");
+        shout("LUCKY DUD", "#7fe0a8", 4);
+        sfx.bountyFail();
+        break;
+      }
+      case "revive":
+        sfx.revive();
+        shout("SECOND WIND", "#7fe0a8", 5);
+        whiteFlash(0.8, 900);
+        colorPulse("#7fe0a8", 0.8);
+        break;
+      case "detonatorReady":
+        sfx.ready();
+        shout("DETONATOR READY", "#ff6a3d", 4);
+        hype(`TYPE ${DETONATOR_KEYS} CLEAN`, "#ff6a3d", 2.2);
+        break;
+      case "detonate": {
+        const mines = field
+          .minesAhead()
+          .filter((m) => m.index > getActiveWordIndex())
+          .slice(0, 4);
+        sfx.ultimate();
+        shout("DETONATOR", "#ff6a3d", 6);
+        whiteFlash(0.7, 500);
+        landminesFieldCleared(mines.map((m) => m.index));
+        mines.forEach((m, n) => {
+          timeouts.push(
+            setTimeout(
+              () => {
+                field.setBlown(m.index);
+                explosion(field.rect(m.index), m.mark === "nuke");
+                sfx.boom();
+                shakeScreen(30, 400);
+                colorPulse(pick(FIRE) ?? "#ff6a3d", 0.5);
+                hype(
+                  pick(["BOOM", "KABOOM", "CLEARED", "POP", "BLAM"]) ?? "BOOM",
+                  pick(FIRE) ?? "#ff6a3d",
+                  2.6,
+                );
+              },
+              120 + n * 110,
+            ),
+          );
+        });
+        if (mines.length === 0) hype("NOTHING TO BLOW UP", "#8a8a8a", 2);
+        break;
+      }
+      case "fieldCleared":
+        timeouts.push(
+          setTimeout(
+            () => {
+              showBanner(
+                {
+                  title: `FIELD CLEARED +${e.points}`,
+                  sub: `${e.count} mines blown`,
+                  tone: "main",
+                  ms: 1500,
+                },
+                true,
+              );
+            },
+            300 + e.count * 110,
+          ),
+        );
+        break;
+      case "minelayerHit": {
+        const { x, y } = minelayerCenter();
+        animate(
+          minelayerRef,
+          [
+            { filter: "brightness(2.5)", transform: "scale(0.85)" },
+            { filter: "brightness(1)", transform: "scale(1)" },
+          ],
+          { duration: 180 },
+        );
+        particles?.burst(x, y, {
+          count: 40,
+          colors: ["#e0533f", "#fff2c8", ...palette().slice(0, 1)],
+          speed: 600,
+          size: 5,
+          life: 0.7,
+        });
+        break;
+      }
+      case "minelayerDown": {
+        const { x, y } = minelayerCenter();
+        say(MINELAYER_LINES.death, true);
+        sfx.nuke();
+        muffle(2);
+        explosion(new DOMRect(x, y, 0, 0), true);
+        whiteFlash(1, 1200);
+        shakeScreen(50, 1000);
+        colorPulse("#f2c84b", 0.9);
+        showBanner(
+          {
+            title: "MINELAYER DOWN",
+            sub: `+${e.points}, +1 life and a perk`,
+            tone: "main",
+            ms: 2400,
+          },
+          true,
+        );
+        for (let i = 0; i < 4; i++) {
+          hype(
+            pick(["BOSS DOWN", "GG", "DEMOLISHED", "NO DIFF"]) ?? "GG",
+            pick(palette()) ?? main,
+            3,
+          );
+        }
+        break;
+      }
+      case "minelayerEscaped":
+        say(["see you next time!", "catch me if you can"], true);
+        hype("THE MINELAYER ESCAPED", "#8a8a8a", 2);
+        break;
       case "dead":
         stopMusic();
         sfx.dead();
@@ -902,8 +1340,8 @@ function LandminesHud(): JSXElement {
     if (bgCanvasRef) background = new BackgroundFx(bgCanvasRef);
     unsubscribeBeat = onBeat(({ intensity, downbeat }) => {
       if (!landmines.started() || !isTestActive()) return;
-      const base = [0.06, 0.09, 0.12, 0.17][intensity] ?? 0.06;
-      colorPulse(paletteColor(), base * (downbeat ? 1.6 : 1));
+      const base = [0.04, 0.05, 0.06, 0.08][intensity] ?? 0.04;
+      colorPulse(paletteColor(), base * (downbeat ? 1.5 : 1));
       background?.beat(downbeat);
       punch(downbeat ? 1.02 : 1.01, 150);
       shakeScreen(downbeat ? 7 : 3, 130);
@@ -919,6 +1357,7 @@ function LandminesHud(): JSXElement {
     clearTimeout(bannerTimeout);
     clearTimeout(shoutTimeout);
     clearTimeout(crackTimeout);
+    clearTimeout(tauntTimeout);
     timeouts.forEach((t) => clearTimeout(t));
     window.removeEventListener("resize", onResize);
     stopMusic();
@@ -947,6 +1386,20 @@ function LandminesHud(): JSXElement {
     ((landmines.depth() % landmines.zoneWords) / landmines.zoneWords) * 100;
   const detector = (): boolean => landmines.detectorUntil() > now();
   const doubled = (): boolean => landmines.doubleUntil() > now();
+  const fever = (): boolean => landmines.feverUntil() > now();
+  const mutatorLeft = (): number =>
+    Math.max(0, ((landmines.mutatorUntil() - now()) / 7000) * 100);
+  const ownedPerks = (): {
+    name: string;
+    icon: string;
+    text: string;
+    count: number;
+  }[] =>
+    PERKS.flatMap((p) => {
+      const count = landmines.perks()[p.id];
+      return count > 0 ? [{ ...p, count }] : [];
+    });
+  const bossZone = (): boolean => landmines.zone().rule === "boss";
   const heatLevel = (): number => {
     void now();
     return landmines.heat();
@@ -955,7 +1408,10 @@ function LandminesHud(): JSXElement {
   return (
     <div
       ref={(el) => (hudRef = el)}
-      class="relative mb-8 grid gap-3 rounded-xl p-5 text-base select-none"
+      class={cn(
+        "relative mb-8 grid gap-3 rounded-xl p-5 text-base select-none",
+        fever() && "outline-2 outline-main",
+      )}
       data-ui-element="landminesHud"
       style={{
         "background-color": `color-mix(in srgb, ${vibe().colors[0]} 9%, var(--sub-alt-color))`,
@@ -1011,22 +1467,43 @@ function LandminesHud(): JSXElement {
           </div>
         </div>
 
-        <div class="grid justify-items-end">
-          <span
-            class={cn(
-              "text-4xl tabular-nums",
-              doubled() ? "text-main" : "text-text",
-            )}
-          >
-            {shownScore()}
-          </span>
-          <span class="text-xs text-sub tabular-nums">
-            x{streakMultiplier(landmines.streak())} · {landmines.streak()} clean
-            <Show when={landmines.chain() >= 2}>
-              {" "}
-              · chain {landmines.chain()}
-            </Show>
-          </span>
+        <div class="flex items-center gap-5">
+          <div class="grid justify-items-center">
+            <span
+              class={cn(
+                "leading-none tabular-nums transition-all",
+                landmines.combo() >= 50 ? "text-5xl" : "text-4xl",
+                fever()
+                  ? "gt-rainbow-lm"
+                  : landmines.combo() >= 10
+                    ? "text-main"
+                    : "text-sub",
+              )}
+            >
+              {landmines.combo()}
+            </span>
+            <span class="text-xs text-sub">
+              combo x{comboMultiplier(landmines.combo())}
+            </span>
+          </div>
+          <div class="grid justify-items-end">
+            <span
+              class={cn(
+                "text-4xl tabular-nums",
+                doubled() ? "text-main" : "text-text",
+              )}
+            >
+              {shownScore()}
+            </span>
+            <span class="text-xs text-sub tabular-nums">
+              x{streakMultiplier(landmines.streak())} · {landmines.streak()}{" "}
+              clean
+              <Show when={landmines.chain() >= 2}>
+                {" "}
+                · chain {landmines.chain()}
+              </Show>
+            </span>
+          </div>
         </div>
       </div>
 
@@ -1038,6 +1515,76 @@ function LandminesHud(): JSXElement {
         <div class="grid grid-cols-11 gap-1">
           <For each={radar()}>{(cell) => <RadarSlot cell={cell} />}</For>
         </div>
+      </div>
+
+      {/* the minelayer boss */}
+      <Show when={bossZone()}>
+        <div class="relative grid grid-cols-[auto_1fr] items-center gap-4 rounded-lg bg-bg/60 p-3">
+          <div
+            ref={(el) => (minelayerRef = el)}
+            class="relative grid size-14 place-items-center rounded-full bg-error text-3xl text-bg"
+          >
+            <i
+              class={cn(
+                "fas",
+                landmines.minelayerLeft() > 0 ? "fa-user-ninja" : "fa-skull",
+              )}
+            ></i>
+            <Show when={taunt()} keyed>
+              {(line) => (
+                <div class="pointer-events-none absolute bottom-full left-10 z-20 mb-2 rounded-lg rounded-bl-none bg-bg px-3 py-1.5 text-sm whitespace-nowrap text-text shadow-lg">
+                  {line}
+                </div>
+              )}
+            </Show>
+          </div>
+          <div class="grid gap-1">
+            <div class="flex items-baseline gap-3">
+              <span class="text-lg text-text">the minelayer</span>
+              <span class="text-xs text-sub">
+                defuse mines to hurt it. it keeps planting more
+              </span>
+              <span class="ml-auto text-sm text-sub tabular-nums">
+                {landmines.minelayerLeft()}/{landmines.minelayerMax()}
+              </span>
+            </div>
+            <div class="h-3 overflow-hidden rounded bg-bg">
+              <div
+                class="h-full bg-error transition-[width] duration-200"
+                style={{
+                  width: `${landmines.minelayerMax() > 0 ? (landmines.minelayerLeft() / landmines.minelayerMax()) * 100 : 0}%`,
+                }}
+              ></div>
+            </div>
+          </div>
+        </div>
+      </Show>
+
+      {/* detonator */}
+      <div class="grid grid-cols-[auto_1fr_auto] items-center gap-3 text-xs">
+        <span class={landmines.detonator() >= 100 ? "text-error" : "text-sub"}>
+          <i class="fas fa-fw fa-bomb"></i>{" "}
+          {landmines.detonator() >= 100
+            ? `type ${DETONATOR_KEYS} clean to blow the field`
+            : "detonator"}
+        </span>
+        <div class="h-2 overflow-hidden rounded bg-bg">
+          <div
+            class={cn(
+              "h-full transition-[width] duration-150",
+              landmines.detonator() >= 100 ? "animate-pulse" : "",
+            )}
+            style={{
+              width: `${landmines.detonator() >= 100 ? (landmines.detonatorCharge() / DETONATOR_KEYS) * 100 : landmines.detonator()}%`,
+              background: landmines.detonator() >= 100 ? "#e0533f" : "#ff9a2e",
+            }}
+          ></div>
+        </div>
+        <span class="text-sub tabular-nums">
+          {landmines.detonator() >= 100
+            ? `${landmines.detonatorCharge()}/${DETONATOR_KEYS}`
+            : `${Math.floor(landmines.detonator())}%`}
+        </span>
       </div>
 
       {/* fuse bar */}
@@ -1066,6 +1613,33 @@ function LandminesHud(): JSXElement {
         >
           <i class="fas fa-fw fa-palette"></i> {vibe().name}
         </span>
+        <Show when={landmines.mutator()} keyed>
+          {(m) => (
+            <span class="relative overflow-hidden rounded bg-text px-2 py-0.5 text-bg">
+              <span
+                class="absolute inset-y-0 left-0 bg-main/50"
+                style={{ width: `${mutatorLeft()}%` }}
+              ></span>
+              <span class="relative" title={m.text}>
+                <i class="fas fa-fw fa-dice"></i> {m.name}
+              </span>
+            </span>
+          )}
+        </Show>
+        <Show when={fever()}>
+          <span class="rounded bg-main px-2 py-0.5 text-bg">
+            <i class="fas fa-fw fa-fire"></i> FEVER{" "}
+            {secondsLeft(landmines.feverUntil())}s
+          </span>
+        </Show>
+        <For each={ownedPerks()}>
+          {(perk) => (
+            <span class="rounded bg-bg px-2 py-0.5 text-text" title={perk.text}>
+              <i class={cn("fas fa-fw text-main", perk.icon)}></i> {perk.name}
+              <Show when={perk.count > 1}> x{perk.count}</Show>
+            </span>
+          )}
+        </For>
         <Show when={landmines.hazard()} keyed>
           {(h) => (
             <span
@@ -1171,6 +1745,13 @@ function LandminesHud(): JSXElement {
           style={{
             "box-shadow": "inset 0 0 140px 30px var(--error-color)",
             opacity: landmines.lives() === 1 && landmines.started() ? 0.5 : 0,
+          }}
+        ></div>
+        <div
+          class="pointer-events-none fixed inset-0 z-40 transition-opacity duration-300"
+          style={{
+            "box-shadow": "inset 0 0 0 6px var(--main-color)",
+            opacity: fever() ? 1 : 0,
           }}
         ></div>
         <div
@@ -1385,7 +1966,41 @@ function ShoutLine(props: { shout: Shout }): JSXElement {
 
 function BannerView(props: { banner: Banner }): JSXElement {
   let ref: HTMLDivElement | undefined;
+  // keyed: every banner mounts fresh, its props never change
+  const banner = untrack(() => props.banner);
+  const reel = banner.reel;
+  const [title, setTitle] = createSignal(
+    reel ? (pick(reel) ?? "") : banner.title,
+  );
+  const [landed, setLanded] = createSignal(reel === undefined);
+  const flips: ReturnType<typeof setTimeout>[] = [];
+  onCleanup(() => flips.forEach((t) => clearTimeout(t)));
   onMount(() => {
+    if (reel) {
+      // slot machine: fast flips that slow down, then land
+      let count = 0;
+      const flip = (): void => {
+        count++;
+        if (count >= 11) {
+          setTitle(banner.title);
+          setLanded(true);
+          sfx.relic();
+          animate(
+            ref,
+            [
+              { transform: "translate(-50%, -50%) scale(1.3)" },
+              { transform: "translate(-50%, -50%) scale(1)" },
+            ],
+            { duration: 220, easing: "ease-out" },
+          );
+          return;
+        }
+        setTitle(pick(reel) ?? "");
+        sfx.tick();
+        flips.push(setTimeout(flip, 35 + count * count * 2));
+      };
+      flips.push(setTimeout(flip, 35));
+    }
     animate(
       ref,
       [
@@ -1403,15 +2018,17 @@ function BannerView(props: { banner: Banner }): JSXElement {
     >
       <div
         class={cn("text-3xl leading-tight", {
-          "text-main": props.banner.tone === "main",
-          "text-error": props.banner.tone === "error",
-          "text-text": props.banner.tone === "text",
-          "text-sub": props.banner.tone === "sub",
+          "text-main": banner.tone === "main",
+          "text-error": banner.tone === "error",
+          "text-text": banner.tone === "text",
+          "text-sub": banner.tone === "sub",
         })}
       >
-        {props.banner.title}
+        {title()}
       </div>
-      <div class="text-sm text-sub">{props.banner.sub}</div>
+      <div class={cn("text-sm text-sub", !landed() && "opacity-0")}>
+        {banner.sub}
+      </div>
     </div>
   );
 }
@@ -1456,7 +2073,7 @@ function HypeWord(props: { hype: Hype }): JSXElement {
       class="pointer-events-none fixed z-50 whitespace-nowrap"
       style={{
         left: `${props.hype.x}%`,
-        top: `${props.hype.y}%`,
+        top: `${props.hype.y}px`,
         color: props.hype.color,
         "font-size": `${props.hype.size}rem`,
         transform: "translate(-50%, -50%)",

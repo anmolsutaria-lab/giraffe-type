@@ -329,6 +329,20 @@ body[data-gt-fogzone]
     opacity 0.25s ease;
 }
 
+/* mutator: invisible ink. tags gone, colors stay */
+body[data-gt-noink] [data-gt-mine][data-gt-label]::after {
+  display: none;
+}
+
+/* fever: typed letters run through the vibe colors, the counter too */
+body[data-gt-lmfever] [data-ui-element="letter"][data-ui-state="correct"],
+.gt-rainbow-lm {
+  animation: gt-lm-cycle 0.6s linear infinite;
+}
+body[data-gt-lmfever] [data-ui-element="word"][data-ui-active] {
+  text-shadow: 0 0 0.4em var(--gt-c1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-gt-mine] [data-ui-element="letter"],
   [data-gt-mine]::before,
@@ -336,7 +350,8 @@ body[data-gt-fogzone]
   body[data-gt-mquake] [data-ui-element="word"],
   body[data-gt-danger] [data-ui-element="word"],
   body[data-gt-letters] [data-ui-element="letter"],
-  .gt-heart-last {
+  .gt-heart-last,
+  .gt-rainbow-lm {
     animation: none !important;
   }
 }

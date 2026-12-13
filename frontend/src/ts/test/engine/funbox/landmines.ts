@@ -13,7 +13,10 @@ import { isTestActive } from "../state";
  * - pickup words: shield, defuse kit, metal detector, extra life, 2x score
  * - zones every 25 words rewrite the rules (hidden mines, fog, all fuses...)
  * - hazards hit every few seconds (carpet bombing, sappers, airstrikes...)
- * - every minute the field gets denser and the fuses shorter
+ * - a key combo builds to FEVER, mutators roll back to back from the start
+ * - defusing fills the DETONATOR: fire it to blow every mine ahead for points
+ * - every new zone drafts a perk, every 4th zone is the Minelayer boss
+ * - every 45s the field gets denser and the fuses shorter
  *
  * Pure state + events. The HUD marks the words and plays the effects.
  */
@@ -119,7 +122,8 @@ export type ZoneRule =
   | "clusters"
   | "dense"
   | "swamp"
-  | "vault";
+  | "vault"
+  | "boss";
 
 export type Zone = {
   id: string;
@@ -133,67 +137,258 @@ export const ZONES: Zone[] = [
   {
     id: "meadow",
     name: "the meadow",
-    text: "a nice calm field. a few mines. nothing to worry about",
+    text: "the warm-up. still plenty of mines",
     rule: "none",
-    density: 0.16,
+    density: 0.3,
   },
   {
     id: "minesweeper",
     name: "minesweeper",
     text: "mines are invisible. numbers tell you how many are in the next 2 words",
     rule: "hidden",
-    density: 0.24,
+    density: 0.4,
   },
   {
     id: "fog",
     name: "fog of war",
     text: "you can only see one word ahead",
     rule: "fog",
-    density: 0.26,
+    density: 0.42,
   },
   {
     id: "factory",
     name: "the fuse factory",
     text: "every mine is on a timer. type fast",
     rule: "fuses",
-    density: 0.26,
+    density: 0.42,
   },
   {
     id: "reactor",
     name: "the reactor",
     text: "nukes everywhere. 2 lives a slip",
     rule: "nukes",
-    density: 0.22,
+    density: 0.38,
   },
   {
     id: "valley",
     name: "cluster valley",
     text: "mines come in packs of three",
     rule: "clusters",
-    density: 0.3,
+    density: 0.46,
   },
   {
     id: "gauntlet",
     name: "the gauntlet",
     text: "almost every word is armed",
     rule: "dense",
-    density: 0.5,
+    density: 0.68,
   },
   {
     id: "swamp",
     name: "the swamp",
     text: "some mines are buried with no mark at all. type carefully",
     rule: "swamp",
-    density: 0.2,
+    density: 0.38,
   },
   {
     id: "vault",
     name: "the vault",
     text: "gold mines and loot everywhere. cash in",
     rule: "vault",
-    density: 0.32,
+    density: 0.48,
   },
 ];
+
+/** every 4th zone: a boss that keeps planting mines until you defuse enough */
+export const BOSS_ZONE: Zone = {
+  id: "minelayer",
+  name: "the minelayer",
+  text: "a boss is planting mines in front of you. defuse enough to blow it up",
+  rule: "boss",
+  density: 0.45,
+};
+
+export const MINELAYER_LINES = {
+  spawn: [
+    "fresh mines, just for you",
+    "watch your step",
+    "i planted these myself",
+  ],
+  defused: [
+    "hey! that was a good one",
+    "stop touching my mines",
+    "lucky",
+    "beginner's luck",
+  ],
+  boom: ["HAHAHA", "told you", "that's gonna leave a mark", "kaboom, baby"],
+  low: ["wait wait wait", "ok maybe we can talk", "my mines!!"],
+  death: ["NOOOOO", "blown up by my own mines..."],
+};
+
+export type MutatorId =
+  | "big_boom"
+  | "gold_rush"
+  | "bullet_time"
+  | "crit_defuse"
+  | "jackpot"
+  | "domino"
+  | "invisible_ink"
+  | "low_gravity"
+  | "magnet"
+  | "hazard_storm"
+  | "frenzy"
+  | "minefield_plus"
+  | "hot_potato";
+
+export type Mutator = { id: MutatorId; name: string; text: string };
+
+export const MUTATORS: Mutator[] = [
+  {
+    id: "big_boom",
+    name: "BIG BOOM",
+    text: "explosions are 3x bigger and every blast pays 500",
+  },
+  { id: "gold_rush", name: "GOLD RUSH", text: "every new mine is gold (3x)" },
+  { id: "bullet_time", name: "BULLET TIME", text: "fuses burn half as fast" },
+  {
+    id: "crit_defuse",
+    name: "CRIT DEFUSE",
+    text: "every 3rd defuse is a MEGA defuse (5x)",
+  },
+  { id: "jackpot", name: "JACKPOT", text: "every 7th key pays out" },
+  {
+    id: "domino",
+    name: "DOMINO",
+    text: "defusing a mine defuses the next one too. blasts chain too",
+  },
+  {
+    id: "invisible_ink",
+    name: "INVISIBLE INK",
+    text: "mine tags vanish. only the colors are left",
+  },
+  { id: "low_gravity", name: "LOW GRAVITY", text: "everything floats up" },
+  { id: "magnet", name: "LOOT MAGNET", text: "pickups everywhere" },
+  {
+    id: "hazard_storm",
+    name: "HAZARD STORM",
+    text: "hazards come back to back",
+  },
+  { id: "frenzy", name: "FRENZY", text: "triple score" },
+  {
+    id: "minefield_plus",
+    name: "MINEFIELD+",
+    text: "way more mines",
+  },
+  {
+    id: "hot_potato",
+    name: "HOT POTATO",
+    text: "stall on a word for a second and it arms itself",
+  },
+];
+
+export type PerkId =
+  | "boots"
+  | "steady"
+  | "scavenger"
+  | "demo"
+  | "clover"
+  | "kitpro"
+  | "adrenaline"
+  | "secondwind"
+  | "pyro"
+  | "radar";
+
+export type Perk = {
+  id: PerkId;
+  name: string;
+  text: string;
+  icon: string;
+  max: number;
+};
+
+export const PERKS: Perk[] = [
+  {
+    id: "boots",
+    name: "Blast Boots",
+    text: "the first blast in every other zone is blocked",
+    icon: "fa-shoe-prints",
+    max: 1,
+  },
+  {
+    id: "steady",
+    name: "Steady Hands",
+    text: "fuses last 20% longer",
+    icon: "fa-hand-paper",
+    max: 3,
+  },
+  {
+    id: "scavenger",
+    name: "Scavenger",
+    text: "50% more pickups",
+    icon: "fa-search",
+    max: 3,
+  },
+  {
+    id: "demo",
+    name: "Demo Expert",
+    text: "defuses pay 25% more",
+    icon: "fa-hard-hat",
+    max: 5,
+  },
+  {
+    id: "clover",
+    name: "Lucky Clover",
+    text: "10% of blasts are duds",
+    icon: "fa-dice",
+    max: 2,
+  },
+  {
+    id: "kitpro",
+    name: "Kit Pro",
+    text: "defuse kits get +1 charge",
+    icon: "fa-toolbox",
+    max: 3,
+  },
+  {
+    id: "adrenaline",
+    name: "Adrenaline",
+    text: "fever lasts 3s longer",
+    icon: "fa-heartbeat",
+    max: 3,
+  },
+  {
+    id: "secondwind",
+    name: "Second Wind",
+    text: "once: come back with 1 life when you die",
+    icon: "fa-wind",
+    max: 1,
+  },
+  {
+    id: "pyro",
+    name: "Pyromaniac",
+    text: "every blast pays 500 and charges the detonator",
+    icon: "fa-fire",
+    max: 3,
+  },
+  {
+    id: "radar",
+    name: "Radar Tech",
+    text: "every zone starts with 6s of metal detector",
+    icon: "fa-satellite",
+    max: 3,
+  },
+];
+
+export const COMBO_TIERS: { at: number; name: string }[] = [
+  { at: 10, name: "WARMING UP" },
+  { at: 25, name: "FEVER" },
+  { at: 50, name: "ON FIRE" },
+  { at: 75, name: "UNSTOPPABLE" },
+  { at: 100, name: "GODLIKE" },
+  { at: 150, name: "BEYOND" },
+];
+
+export const DETONATOR_KEYS = 10;
 
 export type HazardId =
   | "carpet"
@@ -298,19 +493,41 @@ export type LandminesEvent =
   | { type: "streakLost"; streak: number }
   | { type: "heat"; level: number }
   | { type: "newBest"; score: number }
+  | { type: "combo"; combo: number; name: string }
+  | { type: "comboLost"; combo: number }
+  | { type: "fever"; until: number }
+  | { type: "feverEnd" }
+  | { type: "jackpot"; points: number }
+  | { type: "mega"; points: number }
+  | { type: "mutator"; mutator: Mutator; until: number }
+  | { type: "mutatorEnd"; mutator: Mutator }
+  | { type: "perk"; perk: Perk }
+  | { type: "dud"; index: number }
+  | { type: "revive" }
+  | { type: "detonatorReady" }
+  | { type: "detonate"; level: number }
+  | { type: "fieldCleared"; count: number; points: number }
+  | { type: "minelayerHit"; left: number; max: number }
+  | { type: "minelayerDown"; points: number }
+  | { type: "minelayerEscaped" }
   | { type: "dead" };
 
 export const landminesEvent = createEvent<LandminesEvent>();
 
 const START_LIVES = 3;
-const MAX_LIVES = 5;
+const MAX_LIVES = 4;
 const ZONE_WORDS = 25;
-const FIRST_HAZARD = 7000;
-const HAZARD_GAP_MIN = 9000;
-const HAZARD_GAP_MAX = 14000;
-const HAZARD_MS = 8000;
-const HEAT_EVERY = 60000;
-const KIT_CHARGES = 3;
+const FIRST_HAZARD = 2500;
+const HAZARD_GAP_MIN = 5000;
+const HAZARD_GAP_MAX = 8000;
+const HAZARD_MS = 7000;
+const HEAT_EVERY = 45000;
+const KIT_CHARGES = 1;
+const FEVER_AT = 25;
+const FEVER_MS = 8000;
+const FIRST_MUTATOR = 1500;
+const MUTATOR_EVERY = 7000;
+const MUTATOR_MS = 7000;
 const DETECTOR_MS = 12000;
 const DOUBLE_MS = 10000;
 const CLUTCH_PCT = 0.3;
@@ -364,7 +581,25 @@ const s = createRoot(() => ({
   fuseMs: createSignal(0),
   started: createSignal(false),
   best: createSignal(loadBest()),
+  combo: createSignal(0),
+  maxCombo: createSignal(0),
+  feverUntil: createSignal(0),
+  mutator: createSignal<Mutator | null>(null),
+  mutatorUntil: createSignal(0),
+  detonator: createSignal(0),
+  detonatorCharge: createSignal(0),
+  perks: createSignal<Record<PerkId, number>>(emptyPerks()),
+  minelayerLeft: createSignal(0),
+  minelayerMax: createSignal(0),
+  minelayers: createSignal(0),
 }));
+
+function emptyPerks(): Record<PerkId, number> {
+  return Object.fromEntries(PERKS.map((p) => [p.id, 0])) as Record<
+    PerkId,
+    number
+  >;
+}
 
 let dead = false;
 let deathReason = "";
@@ -376,6 +611,13 @@ let clusterRun = 0;
 let clusterLeftToRoll = 0;
 let zoneOrder: number[] = [];
 let newBestShown = false;
+let nextMutatorAt = 0;
+let lastMutator: MutatorId | null = null;
+let feverActive = false;
+let defuseCount = 0;
+let keyCount = 0;
+let bootsLeft = 0;
+let revivesLeft = 0;
 const blown = new Set<number>();
 
 function now(): number {
@@ -388,7 +630,20 @@ function heat(t = now()): number {
 }
 
 function zone(): Zone {
-  return ZONES[s.zoneIndex[0]()] as Zone;
+  const index = s.zoneIndex[0]();
+  return index < 0 ? BOSS_ZONE : (ZONES[index] as Zone);
+}
+
+function perk(id: PerkId): number {
+  return s.perks[0]()[id];
+}
+
+function mutatorIs(id: MutatorId): boolean {
+  return s.mutator[0]()?.id === id;
+}
+
+function isFever(t = now()): boolean {
+  return s.feverUntil[0]() > t;
 }
 
 export const landmines = {
@@ -416,7 +671,27 @@ export const landmines = {
   started: s.started[0],
   best: s.best[0],
   heat: (): number => heat(),
+  combo: s.combo[0],
+  maxCombo: s.maxCombo[0],
+  feverUntil: s.feverUntil[0],
+  mutator: s.mutator[0],
+  mutatorUntil: s.mutatorUntil[0],
+  detonator: s.detonator[0],
+  detonatorCharge: s.detonatorCharge[0],
+  perks: s.perks[0],
+  minelayerLeft: s.minelayerLeft[0],
+  minelayerMax: s.minelayerMax[0],
 };
+
+/** per-key score multiplier from the key combo */
+export function comboMultiplier(combo: number): number {
+  if (combo >= 150) return 5;
+  if (combo >= 100) return 4;
+  if (combo >= 50) return 3;
+  if (combo >= 25) return 2;
+  if (combo >= 10) return 1.5;
+  return 1;
+}
 
 /** clean-word streak multiplier */
 export function streakMultiplier(streak: number): number {
@@ -433,11 +708,11 @@ function chainMultiplier(chain: number): number {
 }
 
 export function gradeFor(score: number): string {
-  if (score >= 120000) return "S+";
-  if (score >= 60000) return "S";
-  if (score >= 25000) return "A";
-  if (score >= 10000) return "B";
-  if (score >= 4000) return "C";
+  if (score >= 300000) return "S+";
+  if (score >= 150000) return "S";
+  if (score >= 60000) return "A";
+  if (score >= 25000) return "B";
+  if (score >= 8000) return "C";
   return "D";
 }
 
@@ -487,12 +762,53 @@ export function resetLandmines(): void {
   s.fuseMs[1](0);
   s.started[1](false);
   s.best[1](loadBest());
+  s.combo[1](0);
+  s.maxCombo[1](0);
+  s.feverUntil[1](0);
+  s.mutator[1](null);
+  s.mutatorUntil[1](0);
+  s.detonator[1](0);
+  s.detonatorCharge[1](0);
+  s.perks[1](emptyPerks());
+  s.minelayerLeft[1](0);
+  s.minelayerMax[1](0);
+  s.minelayers[1](0);
+  nextMutatorAt = 0;
+  lastMutator = null;
+  feverActive = false;
+  defuseCount = 0;
+  keyCount = 0;
+  bootsLeft = 0;
+  revivesLeft = 0;
 }
 
 function start(): void {
   s.started[1](true);
   startedAt = now();
   nextHazardAt = startedAt + FIRST_HAZARD;
+  nextMutatorAt = startedAt + FIRST_MUTATOR;
+}
+
+function addDetonator(amount: number): void {
+  const before = s.detonator[0]();
+  if (before >= 100) return;
+  const next = Math.min(100, before + amount);
+  s.detonator[1](next);
+  if (next >= 100) {
+    s.detonatorCharge[1](0);
+    landminesEvent.dispatch({ type: "detonatorReady" });
+  }
+}
+
+/** a perk at random (that isn't maxed) */
+function grantPerk(): void {
+  const options = PERKS.filter((p) => perk(p.id) < p.max);
+  const chosen = options[Math.floor(Math.random() * options.length)];
+  if (!chosen) return;
+  s.perks[1]({ ...s.perks[0](), [chosen.id]: perk(chosen.id) + 1 });
+  if (chosen.id === "secondwind") revivesLeft++;
+  if (chosen.id === "boots") bootsLeft = perk("boots");
+  landminesEvent.dispatch({ type: "perk", perk: chosen });
 }
 
 function live(): boolean {
@@ -501,7 +817,12 @@ function live(): boolean {
 
 function addScore(base: number): void {
   const t = now();
-  const amount = Math.round(base * (s.doubleUntil[0]() > t ? 2 : 1));
+  const amount = Math.round(
+    base *
+      (s.doubleUntil[0]() > t ? 2 : 1) *
+      (mutatorIs("frenzy") ? 3 : 1) *
+      (isFever(t) ? 2 : 1),
+  );
   const score = s.score[0]() + amount;
   s.score[1](score);
   if (score > s.best[0]()) {
@@ -530,14 +851,23 @@ function weighted<T>(entries: [T, number][]): T {
  */
 export function rollMark(): Mark | undefined {
   const z = zone();
+  // a short runway at the start of every run
+  if (s.depth[0]() < 4) return undefined;
   if (clusterLeftToRoll > 0) {
     clusterLeftToRoll--;
     return "cluster";
   }
-  const density = Math.min(0.6, z.density + heat() * 0.03);
-  const lootChance = z.rule === "vault" ? 0.16 : 0.055;
+  const density = Math.min(
+    0.75,
+    z.density + heat() * 0.05 + (mutatorIs("minefield_plus") ? 0.25 : 0),
+  );
+  const lootChance =
+    (z.rule === "vault" ? 0.1 : 0.03) *
+    (1 + perk("scavenger") * 0.5) *
+    (mutatorIs("magnet") ? 2.5 : 1);
   if (Math.random() < lootChance) return rollPickup();
   if (Math.random() > density) return undefined;
+  if (mutatorIs("gold_rush")) return "gold";
 
   switch (z.rule) {
     case "fuses":
@@ -577,11 +907,11 @@ export function rollMark(): Mark | undefined {
 
 export function rollPickup(): PickupKind {
   return weighted<PickupKind>([
-    ["shield", 28],
-    ["kit", 24],
-    ["detector", 18],
-    ["double", 20],
-    ["heart", s.lives[0]() <= 1 ? 22 : 9],
+    ["shield", 16],
+    ["kit", 16],
+    ["detector", 22],
+    ["double", 30],
+    ["heart", s.lives[0]() <= 1 ? 8 : 3],
   ]);
 }
 
@@ -605,9 +935,11 @@ export function resolveMystery(): Mark | undefined {
 export function fuseMsFor(letters: number): number {
   const z = zone();
   return (
-    (1300 + letters * 240) *
+    (1100 + letters * 200) *
     (z.rule === "fuses" ? 1.1 : 1) *
-    Math.max(0.55, 0.92 ** heat())
+    (1 + perk("steady") * 0.2) *
+    (mutatorIs("bullet_time") ? 2 : 1) *
+    Math.max(0.5, 0.92 ** heat())
   );
 }
 
@@ -637,10 +969,19 @@ function detonate(kind: MineKind, index: number, word: string): boolean {
   if (s.fuseIndex[0]() === index) clearFuse();
   clusterRun = 0;
 
-  if (s.shields[0]() > 0) {
-    s.shields[1](s.shields[0]() - 1);
+  if (s.shields[0]() > 0 || bootsLeft > 0) {
+    if (s.shields[0]() > 0) s.shields[1](s.shields[0]() - 1);
+    else bootsLeft--;
     landminesEvent.dispatch({ type: "blocked", kind, index });
     return false;
+  }
+  if (Math.random() < perk("clover") * 0.1) {
+    landminesEvent.dispatch({ type: "dud", index });
+    return false;
+  }
+  if (perk("pyro") > 0 || mutatorIs("big_boom")) {
+    addScore(500 * Math.max(1, perk("pyro")));
+    addDetonator(15 * perk("pyro"));
   }
 
   const lost = kind === "nuke" ? 2 : 1;
@@ -648,13 +989,14 @@ function detonate(kind: MineKind, index: number, word: string): boolean {
   s.lives[1](lives);
   s.booms[1](s.booms[0]() + 1);
   s.chain[1](0);
+  breakCombo();
   const streak = s.streak[0]();
   s.streak[1](0);
   if (streak >= 5) landminesEvent.dispatch({ type: "streakLost", streak });
   landminesEvent.dispatch({ type: "boom", kind, index, lost, lives });
 
   // shrapnel arms the words right after the blast
-  if (Math.random() < 0.35) {
+  if (Math.random() < 0.5) {
     landminesEvent.dispatch({
       type: "shrapnel",
       count: 1 + Math.floor(Math.random() * 2),
@@ -662,6 +1004,12 @@ function detonate(kind: MineKind, index: number, word: string): boolean {
     });
   }
 
+  if (lives <= 0 && revivesLeft > 0) {
+    revivesLeft--;
+    s.lives[1](1);
+    landminesEvent.dispatch({ type: "revive" });
+    return false;
+  }
   if (lives <= 0) {
     dead = true;
     deathReason = `blown up by a ${MINES[kind].label === "?" ? "mystery" : MINES[kind].label} on "${word}"`;
@@ -683,11 +1031,50 @@ export function landminesKey(
 ): boolean {
   if (!live()) return false;
   if (!s.started[0]()) start();
-  const mult = streakMultiplier(s.streak[0]());
+  const t = now();
   if (correct) {
-    addScore(5 * mult);
+    keyCount++;
+    const combo = s.combo[0]() + 1;
+    s.combo[1](combo);
+    if (combo > s.maxCombo[0]()) s.maxCombo[1](combo);
+    const tier = COMBO_TIERS.find((it) => it.at === combo);
+    const legendary = combo > 150 && combo % 50 === 0;
+    if (tier || legendary) {
+      landminesEvent.dispatch({
+        type: "combo",
+        combo,
+        name: tier?.name ?? `LEGENDARY x${combo}`,
+      });
+    }
+    if (combo % FEVER_AT === 0) {
+      const until =
+        // a fresh fever: it doesn't stack on top of the old one
+        Math.max(s.feverUntil[0](), t + FEVER_MS + perk("adrenaline") * 3000);
+      s.feverUntil[1](until);
+      feverActive = true;
+      landminesEvent.dispatch({ type: "fever", until });
+    }
+    addScore(5 * comboMultiplier(combo) * streakMultiplier(s.streak[0]()));
+    addDetonator(0.08);
+    if (mutatorIs("jackpot") && keyCount % 7 === 0) {
+      const points = 77 * comboMultiplier(combo);
+      addScore(points);
+      landminesEvent.dispatch({ type: "jackpot", points });
+    }
+    // detonator: type clean keys to fire it
+    if (s.detonator[0]() >= 100) {
+      const charge = s.detonatorCharge[0]() + 1;
+      s.detonatorCharge[1](charge);
+      if (charge >= DETONATOR_KEYS) {
+        s.detonator[1](0);
+        s.detonatorCharge[1](0);
+        landminesEvent.dispatch({ type: "detonate", level: s.zoneNumber[0]() });
+      }
+    }
     return false;
   }
+  breakCombo();
+  if (s.detonatorCharge[0]() > 0) s.detonatorCharge[1](0);
   if (!isMine(mark) || blown.has(index)) return false;
   // fuse mines only care about the clock
   if (mark === "fuse") return false;
@@ -741,6 +1128,7 @@ export function landminesWord(
       });
     }
     addScore(40 * streakMultiplier(streak));
+    addDetonator(0.5);
   } else if (s.streak[0]() > 0) {
     const streak = s.streak[0]();
     s.streak[1](0);
@@ -790,19 +1178,74 @@ export function landminesWord(
   return false;
 }
 
+function breakCombo(): void {
+  const combo = s.combo[0]();
+  if (combo === 0) return;
+  s.combo[1](0);
+  if (combo >= 10) landminesEvent.dispatch({ type: "comboLost", combo });
+}
+
+/** the detonator hit these mines: points, no lives */
+export function landminesFieldCleared(indices: number[]): void {
+  if (!live()) return;
+  for (const i of indices) blown.add(i);
+  const points = indices.length * 300 * s.zoneNumber[0]();
+  addScore(points);
+  if (zone().rule === "boss") minelayerDamage(indices.length);
+  landminesEvent.dispatch({
+    type: "fieldCleared",
+    count: indices.length,
+    points,
+  });
+}
+
+/** domino: the next mine got defused for free */
+export function landminesDominoDefuse(index: number, kind: MineKind): void {
+  if (!live() || blown.has(index)) return;
+  blown.add(index);
+  defuse(kind, index, false);
+}
+
+function minelayerDamage(amount: number): void {
+  const left = s.minelayerLeft[0]();
+  if (left <= 0) return;
+  const next = Math.max(0, left - amount);
+  s.minelayerLeft[1](next);
+  landminesEvent.dispatch({
+    type: "minelayerHit",
+    left: next,
+    max: s.minelayerMax[0](),
+  });
+  if (next === 0) {
+    const points = 5000 * s.zoneNumber[0]();
+    addScore(points);
+    s.minelayers[1](s.minelayers[0]() + 1);
+    s.lives[1](Math.min(MAX_LIVES, s.lives[0]() + 1));
+    landminesEvent.dispatch({ type: "minelayerDown", points });
+    grantPerk();
+  }
+}
+
 function defuse(kind: MineKind, index: number, clutch: boolean): void {
   const chain = s.chain[0]() + 1;
   s.chain[1](chain);
   s.defused[1](s.defused[0]() + 1);
   const golden = s.hazard[0]()?.id === "golden" ? 3 : 1;
+  defuseCount++;
+  const mega = mutatorIs("crit_defuse") && defuseCount % 3 === 0;
   const points = Math.round(
     DEFUSE_POINTS[kind] *
       chainMultiplier(chain) *
       streakMultiplier(s.streak[0]()) *
       golden *
-      (clutch ? 2 : 1),
+      (clutch ? 2 : 1) *
+      (mega ? 5 : 1) *
+      (1 + perk("demo") * 0.25),
   );
   addScore(points);
+  addDetonator(kind === "nuke" ? 20 : 4);
+  if (mega) landminesEvent.dispatch({ type: "mega", points });
+  if (zone().rule === "boss") minelayerDamage(1);
   landminesEvent.dispatch({
     type: "defused",
     kind,
@@ -819,7 +1262,7 @@ function collect(kind: PickupKind, index: number, t: number): void {
       s.shields[1](Math.min(3, s.shields[0]() + 1));
       break;
     case "kit":
-      s.kit[1](s.kit[0]() + KIT_CHARGES);
+      s.kit[1](s.kit[0]() + KIT_CHARGES + perk("kitpro"));
       break;
     case "detector":
       s.detectorUntil[1](Math.max(s.detectorUntil[0](), t) + DETECTOR_MS);
@@ -836,6 +1279,19 @@ function collect(kind: PickupKind, index: number, t: number): void {
 }
 
 function nextZone(): void {
+  const leaving = zone();
+  if (leaving.rule === "boss" && s.minelayerLeft[0]() > 0) {
+    s.minelayerLeft[1](0);
+    landminesEvent.dispatch({ type: "minelayerEscaped" });
+  }
+  if ((s.zoneNumber[0]() + 1) % 4 === 0) {
+    clusterLeftToRoll = 0;
+    s.zoneIndex[1](-1);
+    const number = s.zoneNumber[0]() + 1;
+    s.zoneNumber[1](number);
+    finishZoneChange(number);
+    return;
+  }
   if (zoneOrder.length === 0) zoneOrder = shuffledZones(false);
   let next = zoneOrder.shift() ?? 0;
   if (next === s.zoneIndex[0]() && zoneOrder.length > 0) {
@@ -846,8 +1302,24 @@ function nextZone(): void {
   s.zoneIndex[1](next);
   const number = s.zoneNumber[0]() + 1;
   s.zoneNumber[1](number);
+  finishZoneChange(number);
+}
+
+function finishZoneChange(number: number): void {
   addScore(500 * number);
+  bootsLeft = number % 2 === 0 ? perk("boots") : 0;
+  if (perk("radar") > 0) {
+    s.detectorUntil[1](
+      Math.max(s.detectorUntil[0](), now()) + 6000 * perk("radar"),
+    );
+  }
+  if (zone().rule === "boss") {
+    const max = 8 + s.minelayers[0]() * 3;
+    s.minelayerMax[1](max);
+    s.minelayerLeft[1](max);
+  }
   landminesEvent.dispatch({ type: "zone", zone: zone(), number });
+  grantPerk();
 }
 
 function startHazard(t: number): void {
@@ -874,11 +1346,33 @@ export function landminesTick(word: string): boolean {
     landminesEvent.dispatch({ type: "heat", level });
   }
 
+  if (feverActive && !isFever(t)) {
+    feverActive = false;
+    landminesEvent.dispatch({ type: "feverEnd" });
+  }
+
+  const mutator = s.mutator[0]();
+  if (mutator && t >= s.mutatorUntil[0]()) {
+    s.mutator[1](null);
+    nextMutatorAt = t + 400;
+    landminesEvent.dispatch({ type: "mutatorEnd", mutator });
+  } else if (!mutator && t >= nextMutatorAt) {
+    const options = MUTATORS.filter((m) => m.id !== lastMutator);
+    const next = options[Math.floor(Math.random() * options.length)] as Mutator;
+    lastMutator = next.id;
+    const until = t + MUTATOR_MS;
+    s.mutator[1](next);
+    s.mutatorUntil[1](until);
+    nextMutatorAt = t + MUTATOR_EVERY;
+    landminesEvent.dispatch({ type: "mutator", mutator: next, until });
+  }
+
   const hazard = s.hazard[0]();
   if (hazard && t >= s.hazardUntil[0]()) {
     s.hazard[1](null);
-    nextHazardAt =
-      t + HAZARD_GAP_MIN + Math.random() * (HAZARD_GAP_MAX - HAZARD_GAP_MIN);
+    nextHazardAt = mutatorIs("hazard_storm")
+      ? t + 300
+      : t + HAZARD_GAP_MIN + Math.random() * (HAZARD_GAP_MAX - HAZARD_GAP_MIN);
     landminesEvent.dispatch({ type: "hazardEnd", hazard });
   } else if (!hazard && t >= nextHazardAt) {
     startHazard(t);
@@ -897,5 +1391,5 @@ export function getLandminesDeathReason(): string {
 
 export function getLandminesResultContent(): string {
   const score = s.score[0]();
-  return `grade ${gradeFor(score)}, score ${score}, ${s.depth[0]()}m deep, zone ${s.zoneNumber[0]()}, ${s.defused[0]()} defused, ${s.booms[0]()} booms, best streak ${s.bestStreak[0]()}`;
+  return `grade ${gradeFor(score)}, score ${score}, ${s.depth[0]()}m deep, zone ${s.zoneNumber[0]()}, ${s.defused[0]()} defused, ${s.booms[0]()} booms, ${s.minelayers[0]()} minelayers, max combo ${s.maxCombo[0]()}`;
 }
