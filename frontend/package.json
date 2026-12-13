@@ -73,7 +73,7 @@
   },
   "devDependencies": {
     "@actions/core": "3.0.1",
-    "@eslint/json": "1.2.0",
+    "@eslint/json": "2.1.2",
     "@fortawesome/fontawesome-free": "5.15.4",
     "@monkeytype/oxlint-config": "workspace:*",
     "@monkeytype/typescript-config": "workspace:*",
